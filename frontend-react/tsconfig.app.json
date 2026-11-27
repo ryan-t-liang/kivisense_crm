@@ -16,6 +16,7 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
+    "jsxImportSource": "@/i18n",
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]

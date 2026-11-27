@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Toast } from "@douyinfe/semi-ui";
+import { Toast } from "@/components/crm/ui";
 import { createDemoState } from "@/mock/demo-data";
 import { useWorkspaceState } from "@/stores/use-workspace-state";
-import { activityFor, addContactState, addLeadState, addOrganizationState, addTaskState, assertEntityWrite, assertHq, assertProductConfiguration, convertLeadState, CrmBusinessError, resolveActor, updateDealState, updateLeadState, updateTaskState, validCrmState, type MutationContext } from "@/stores/crm-model";
-import type { Activity, Attachment, CallLog, Contact, CrmState, CrmTask, Deal, DealStage, DemoUser, EmailMessage, InternalComment, Lead, Note, Organization, Product } from "@/types/crm";
+import { activityFor, addContactState, addCustomerSubscriptionState, addDistributorState, addLeadState, addLeadWithContactState, addOrganizationState, addTaskState, addUserState, assertEntityWrite, assertHq, assertProductConfiguration, convertLeadState, createRenewalTaskState, CrmBusinessError, deleteDistributorState, deleteUserState, normalizeProduct, resolveActor, updateContactState, updateCustomerSubscriptionState, updateDealState, updateDistributorState, updateLeadState, updateOrganizationState, updateTaskState, updateUserState, validCrmState, type ConvertLeadInput, type MutationContext } from "@/stores/crm-model";
+import type { Activity, Attachment, CallLog, Contact, CrmState, CrmTask, CustomerSubscription, Deal, DealStage, DemoUser, Distributor, EmailMessage, InternalComment, Lead, Note, Organization, Product } from "@/types/crm";
 
-export const SALES_STORAGE_KEY = "kivisense-crm-prototype-v1";
+export const SALES_STORAGE_KEY = "kivisense-crm-standalone-sales-v2";
 const id = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 type Scoped = { distributorId: string };
 export interface CrmStore {
@@ -19,10 +19,13 @@ export interface CrmStore {
   setCurrentUser: (userId: string) => void;
   scoped: <T extends Scoped>(items: T[], distributorId?: string) => T[];
   addOrganization: (organization: Omit<Organization, "id" | "lastActivityAt">) => Organization;
+  updateOrganization: (organizationId: string, patch: Partial<Organization>) => boolean;
   addContact: (contact: Omit<Contact, "id" | "lastActivityAt">) => Contact;
+  updateContact: (contactId: string, patch: Partial<Contact>) => boolean;
   addLead: (lead: Omit<Lead, "id" | "createdAt" | "lastActivityAt">) => Lead;
+  addLeadWithContact: (lead: Omit<Lead, "id" | "createdAt" | "lastActivityAt">, contact: Omit<Contact, "id" | "lastActivityAt">) => Lead;
   updateLead: (leadId: string, patch: Partial<Lead>) => boolean;
-  convertLead: (leadId: string, input: Pick<Deal, "name" | "organizationId" | "primaryContactId" | "ownerId" | "productId" | "capabilityIds" | "expectedClose" | "stage">) => Deal;
+  convertLead: (leadId: string, input: ConvertLeadInput) => Deal;
   updateDeal: (dealId: string, patch: Partial<Deal>, activityDetail?: string) => boolean;
   sendEmail: (message: Omit<EmailMessage, "id" | "sentAt" | "from">) => boolean;
   addComment: (comment: Omit<InternalComment, "id" | "createdAt" | "authorId">) => boolean;
@@ -38,6 +41,15 @@ export interface CrmStore {
   deleteAttachment: (attachmentId: string) => boolean;
   addProduct: (product: Omit<Product, "id">) => boolean;
   updateProduct: (productId: string, patch: Partial<Product>) => boolean;
+  addCustomerSubscription: (subscription: Omit<CustomerSubscription, "id" | "createdAt" | "lastActivityAt">) => CustomerSubscription;
+  updateCustomerSubscription: (subscriptionId: string, patch: Partial<CustomerSubscription>) => boolean;
+  createRenewalTask: (subscriptionId: string) => CrmTask;
+  addUser: (user: Omit<DemoUser, "id">) => DemoUser;
+  addDistributor: (distributor: Omit<Distributor, "id">) => Distributor;
+  updateDistributor: (distributorId: string, patch: Partial<Distributor>) => boolean;
+  deleteDistributor: (distributorId: string) => boolean;
+  updateUser: (userId: string, patch: Partial<DemoUser>) => boolean;
+  deleteUser: (userId: string) => boolean;
   reset: () => boolean;
 }
 const Context = createContext<CrmStore | null>(null);
@@ -79,25 +91,37 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     state, currentUser, getCurrentActor: () => resolveActor(stateRef.current), isHq, canWrite, loading, recoveryIssue: issue, scoped,
     setCurrentUser: (userId) => { write((current) => { if (!current.users.some((user) => user.id === userId)) throw new CrmBusinessError("ACTOR_MISSING", "演示用户不存在"); return { ...current, currentUserId: userId }; }); },
     addOrganization: (input) => create((current, context) => addOrganizationState(current, input, context), "组织已创建"),
+    updateOrganization: (organizationId, patch) => write((current, context) => updateOrganizationState(current, organizationId, patch, context)),
     addContact: (input) => create((current, context) => addContactState(current, input, context), "联系人已创建"),
-    addLead: (input) => create((current, context) => addLeadState(current, input, context), "Lead 已创建"),
+    updateContact: (contactId, patch) => write((current, context) => updateContactState(current, contactId, patch, context)),
+    addLead: (input) => create((current, context) => addLeadState(current, input, context), "线索已创建"),
+    addLeadWithContact: (input, contact) => create((current, context) => addLeadWithContactState(current, input, contact, context), "联系人和线索已创建"),
     updateLead: (leadId, patch) => write((current, context) => updateLeadState(current, leadId, patch, context)),
-    convertLead: (leadId, input) => create((current, context) => convertLeadState(current, leadId, input, context), "Lead 已关联 Deal"),
+    convertLead: (leadId, input) => create((current, context) => convertLeadState(current, leadId, input, context), "线索已转为商机"),
     updateDeal: (dealId, patch, detail) => write((current, context) => updateDealState(current, dealId, patch, context, detail)),
-    sendEmail: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); const actor = resolveActor(current); return { ...current, emails: [{ ...input, id: id("email"), sentAt: context.now, from: actor.email }, ...current.emails], activities: [activityFor(current, context, input.entityType, input.entityId, "EMAIL", `${actor.name} sent an email`, input.subject), ...current.activities] }; }),
-    addComment: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); return { ...current, comments: [{ ...input, id: id("comment"), createdAt: context.now, authorId: resolveActor(current).id }, ...current.comments], activities: [activityFor(current, context, input.entityType, input.entityId, "COMMENT", "Comment added", input.body), ...current.activities] }; }),
+    sendEmail: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); const actor = resolveActor(current); return { ...current, emails: [{ ...input, id: id("email"), sentAt: context.now, from: actor.email }, ...current.emails], activities: [activityFor(current, context, input.entityType, input.entityId, "EMAIL", `${actor.name} 发送了邮件`, input.subject), ...current.activities] }; }),
+    addComment: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); return { ...current, comments: [{ ...input, id: id("comment"), createdAt: context.now, authorId: resolveActor(current).id }, ...current.comments], activities: [activityFor(current, context, input.entityType, input.entityId, "COMMENT", "评论已添加", input.body), ...current.activities] }; }),
     updateComment: (commentId, body) => write((current) => { const record = current.comments.find((item) => item.id === commentId); if (!record) throw new CrmBusinessError("COMMENT_MISSING", "评论不存在"); assertEntityWrite(current, record.entityType, record.entityId); return { ...current, comments: current.comments.map((item) => item.id === commentId ? { ...item, body } : item) }; }),
     deleteComment: (commentId) => write((current) => { const record = current.comments.find((item) => item.id === commentId); if (!record) throw new CrmBusinessError("COMMENT_MISSING", "评论不存在"); assertEntityWrite(current, record.entityType, record.entityId); return { ...current, comments: current.comments.filter((item) => item.id !== commentId) }; }),
-    addCall: (input) => write((current, context) => { const record = assertEntityWrite(current, input.entityType, input.entityId); if (!current.contacts.some((contact) => contact.id === input.contactId && contact.distributorId === record.distributorId)) throw new CrmBusinessError("CONTACT_ORGANIZATION", "通话联系人必须属于记录的分销商"); return { ...current, calls: [{ ...input, id: id("call"), actorId: resolveActor(current).id }, ...current.calls], activities: [activityFor(current, context, input.entityType, input.entityId, "CALL", "Call logged", `${input.direction} · ${input.durationMinutes} min · ${input.summary}`), ...current.activities] }; }),
+    addCall: (input) => write((current, context) => { const record = assertEntityWrite(current, input.entityType, input.entityId); if (!current.contacts.some((contact) => contact.id === input.contactId && contact.distributorId === record.distributorId)) throw new CrmBusinessError("CONTACT_ORGANIZATION", "通话联系人必须属于记录的分销商"); return { ...current, calls: [{ ...input, id: id("call"), actorId: resolveActor(current).id }, ...current.calls], activities: [activityFor(current, context, input.entityType, input.entityId, "CALL", "电话记录已添加", `${input.direction === "INBOUND" ? "来电" : "去电"} · ${input.durationMinutes} 分钟 · ${input.summary}`), ...current.activities] }; }),
     addTask: (input) => write((current, context) => addTaskState(current, input, context)),
     updateTask: (taskId, patch) => write((current, context) => updateTaskState(current, taskId, patch, context)),
-    addNote: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); return { ...current, notes: [{ ...input, id: id("note"), createdAt: context.now, authorId: resolveActor(current).id }, ...current.notes], activities: [activityFor(current, context, input.entityType, input.entityId, "NOTE", "Note added", input.title), ...current.activities] }; }),
-    updateNote: (noteId, patch) => write((current, context) => { const record = current.notes.find((item) => item.id === noteId); if (!record) throw new CrmBusinessError("NOTE_MISSING", "笔记不存在"); assertEntityWrite(current, record.entityType, record.entityId); return { ...current, notes: current.notes.map((item) => item.id === noteId ? { ...item, title: patch.title, body: patch.body } : item), activities: [activityFor(current, context, record.entityType, record.entityId, "NOTE", "Note updated", patch.title), ...current.activities] }; }),
+    addNote: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); return { ...current, notes: [{ ...input, id: id("note"), createdAt: context.now, authorId: resolveActor(current).id }, ...current.notes], activities: [activityFor(current, context, input.entityType, input.entityId, "NOTE", "笔记已添加", input.title), ...current.activities] }; }),
+    updateNote: (noteId, patch) => write((current, context) => { const record = current.notes.find((item) => item.id === noteId); if (!record) throw new CrmBusinessError("NOTE_MISSING", "笔记不存在"); assertEntityWrite(current, record.entityType, record.entityId); return { ...current, notes: current.notes.map((item) => item.id === noteId ? { ...item, title: patch.title, body: patch.body } : item), activities: [activityFor(current, context, record.entityType, record.entityId, "NOTE", "笔记已更新", patch.title), ...current.activities] }; }),
     deleteNote: (noteId) => write((current) => { const record = current.notes.find((item) => item.id === noteId); if (!record) throw new CrmBusinessError("NOTE_MISSING", "笔记不存在"); assertEntityWrite(current, record.entityType, record.entityId); return { ...current, notes: current.notes.filter((item) => item.id !== noteId) }; }),
-    addAttachment: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); return { ...current, attachments: [{ ...input, id: id("attachment"), createdAt: context.now, uploadedBy: resolveActor(current).id }, ...current.attachments], activities: [activityFor(current, context, input.entityType, input.entityId, "ATTACHMENT", "Attachment uploaded", input.name), ...current.activities] }; }),
+    addAttachment: (input) => write((current, context) => { assertEntityWrite(current, input.entityType, input.entityId); return { ...current, attachments: [{ ...input, id: id("attachment"), createdAt: context.now, uploadedBy: resolveActor(current).id }, ...current.attachments], activities: [activityFor(current, context, input.entityType, input.entityId, "ATTACHMENT", "附件已上传", input.name), ...current.activities] }; }),
     deleteAttachment: (attachmentId) => write((current) => { const record = current.attachments.find((item) => item.id === attachmentId); if (!record) throw new CrmBusinessError("ATTACHMENT_MISSING", "附件不存在"); assertEntityWrite(current, record.entityType, record.entityId); return { ...current, attachments: current.attachments.filter((item) => item.id !== attachmentId) }; }),
     addProduct: (input) => write((current) => { assertHq(current); assertProductConfiguration(input); return { ...current, products: [{ ...input, id: id("product") }, ...current.products] }; }),
-    updateProduct: (productId, patch) => write((current) => { assertHq(current); const record = current.products.find((item) => item.id === productId); if (!record) throw new CrmBusinessError("PRODUCT_MISSING", "产品不存在"); if (Object.prototype.hasOwnProperty.call(patch, "id") && patch.id !== record.id) throw new CrmBusinessError("IMMUTABLE_LINK", "不能修改产品 ID"); const next = { ...record, ...patch }; assertProductConfiguration(next); return { ...current, products: current.products.map((item) => item.id === productId ? next : item) }; }),
+    updateProduct: (productId, patch) => write((current) => { assertHq(current); const record = current.products.find((item) => item.id === productId); if (!record) throw new CrmBusinessError("PRODUCT_MISSING", "产品不存在"); if (Object.prototype.hasOwnProperty.call(patch, "id") && patch.id !== record.id) throw new CrmBusinessError("IMMUTABLE_LINK", "不能修改产品 ID"); const next = { ...normalizeProduct(record), ...patch }; assertProductConfiguration(next); return { ...current, products: current.products.map((item) => item.id === productId ? next : item) }; }),
+    addCustomerSubscription: (input) => create((current, context) => addCustomerSubscriptionState(current, input, context), "客户订阅已记录"),
+    updateCustomerSubscription: (subscriptionId, patch) => write((current, context) => updateCustomerSubscriptionState(current, subscriptionId, patch, context)),
+    createRenewalTask: (subscriptionId) => create((current, context) => createRenewalTaskState(current, subscriptionId, context), "续费跟进任务已创建"),
+    addUser: (input) => create((current, context) => addUserState(current, input, context), "用户已创建"),
+    addDistributor: (input) => create((current, context) => addDistributorState(current, input, context), "分销商已创建"),
+    updateDistributor: (distributorId, patch) => write((current) => updateDistributorState(current, distributorId, patch)),
+    deleteDistributor: (distributorId) => write((current) => deleteDistributorState(current, distributorId)),
+    updateUser: (userId, patch) => write((current) => updateUserState(current, userId, patch)),
+    deleteUser: (userId) => write((current) => deleteUserState(current, userId)),
     reset: () => { const ok = write((current) => { assertHq(current); return createDemoState(); }, true); if (ok) Toast.success("Sales Demo 数据已重置"); return ok; },
   // Actions intentionally use stateRef; the rendered role only controls presentation.
   }), [state, currentUser, isHq, canWrite, loading, issue]);

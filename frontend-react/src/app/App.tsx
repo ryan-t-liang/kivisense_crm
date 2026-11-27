@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner } from "@douyinfe/semi-ui";
+import { Banner } from "@/components/crm/ui";
 import { AppShell } from "@/components/AppShell";
 import { ProductsPage } from "@/features/catalog/ProductsPage";
 import { DistributorsPage, UsersPage } from "@/features/channel/ManagementPages";
@@ -9,7 +9,6 @@ import { DealsPage } from "@/features/deals/DealsPage";
 import { LeadsPage } from "@/features/leads/LeadsPage";
 import { BrandMembersPage, MemberCustomersPage, PurchaseIntentsPage } from "@/features/member-operations/MemberOperationsPages";
 import { SettingsPage } from "@/features/work/SettingsPage";
-import { TasksPage } from "@/features/work/TasksPage";
 import { MarketingPage, MarketingRedemptionSurface } from "@/features/marketing/MarketingPages";
 import { useCrm } from "@/stores/crm-store";
 import { useMemberOperations } from "@/stores/member-operations-store";
@@ -29,6 +28,10 @@ export function App() {
     return () => window.removeEventListener("hashchange", change);
   }, []);
   const [section, id] = route.split("/");
+  useEffect(() => {
+    if (authSession && currentUser.role !== "HQ_ADMIN" && (["member-customers", "brand-members", "purchase-intents", "marketing"].includes(section) || section === "dashboard" && id === "members")) window.location.hash = "dashboard";
+    if (authSession && section === "tasks") window.location.hash = "dashboard";
+  }, [authSession, currentUser.role, section, id]);
   const login = (userId: string) => {
     setCurrentUser(userId);
     setAuthSession(saveDemoAuthSession(userId));
@@ -49,15 +52,15 @@ export function App() {
   else if (section === "contacts") page = <ContactsPage id={id} />;
   else if (section === "organizations") page = <OrganizationsPage id={id} />;
   else if (section === "products") page = <ProductsPage id={id} />;
-  else if (section === "tasks") page = <TasksPage />;
-  else if (section === "marketing") page = <MarketingPage path={route.split("/").slice(1)} />;
+  else if (section === "marketing" && isHq) page = <MarketingPage path={route.split("/").slice(1)} />;
   else if (section === "member-customers" && isHq) page = <MemberCustomersPage id={id} />;
   else if (section === "brand-members" && isHq) page = <BrandMembersPage id={id} />;
   else if (section === "purchase-intents" && isHq) page = <PurchaseIntentsPage id={id} />;
-  else if (section === "distributors" && isHq) page = <DistributorsPage id={id} />;
-  else if (section === "users" && isHq) page = <UsersPage />;
+  else if (section === "distributors" && ["HQ_ADMIN", "DISTRIBUTOR_MANAGER"].includes(currentUser.role)) page = <DistributorsPage id={id} />;
+  else if (section === "users" && ["HQ_ADMIN", "DISTRIBUTOR_MANAGER"].includes(currentUser.role)) page = <UsersPage />;
   else if (section === "settings") page = <SettingsPage />;
-  else if (["member-customers", "brand-members", "purchase-intents", "distributors", "users"].includes(section) && !isHq) page = <div className="page"><Banner type="warning" title="当前 Demo User 无权访问 HQ 工作区" description="会员与品牌运营不会复用分销商销售数据范围；请切换为 Kivisense Super Admin。" closeIcon={null} /></div>;
+  else if ((["member-customers", "brand-members", "purchase-intents", "marketing"].includes(section) || section === "dashboard" && id === "members") && !isHq) page = <div className="page"><Banner type="warning" title="当前 Demo User 无权访问会员营销 CRM" description="会员营销 CRM 不复用分销商销售数据范围；请切换为 Kivisense Super Admin。" closeIcon={null} /></div>;
+  else if (["distributors", "users"].includes(section)) page = <div className="page"><Banner type="warning" title="当前角色无权管理渠道用户" description="仅 HQ 管理员或分销商经理可以访问管理模块。" closeIcon={null} /></div>;
   else page = <DashboardPage view={section === "dashboard" ? id : undefined} />;
   return <AppShell route={route} onLogout={logout}>{section === "settings" && <>{salesIssue && <Banner type="danger" title={salesIssue} closeIcon={null} />}{isHq && memberIssue && <Banner type="danger" title={memberIssue} closeIcon={null} />}</>}{page}</AppShell>;
 }

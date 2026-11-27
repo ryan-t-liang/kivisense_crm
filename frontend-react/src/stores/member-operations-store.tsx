@@ -1,12 +1,12 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { Toast } from "@douyinfe/semi-ui";
+import { Toast } from "@/components/crm/ui";
 import { createMemberOperationsDemoState } from "@/mock/member-demo-data";
 import { createSowindPurchaseIntent, memberWriteContext, updateSowindIntentHasWatch, updateSowindProfileHasWatch } from "@/features/member-operations/member-model";
 import { useCrm } from "./crm-store";
 import { useWorkspaceState } from "./use-workspace-state";
 import type { MemberBrandScope, MemberOperationsState, SowindIntentChoice, SowindProfileHasWatch, SowindPurchaseIntentInput } from "@/types/member-operations";
 
-export const MEMBER_OPERATIONS_STORAGE_KEY = "kivisense-member-operations-v1";
+export const MEMBER_OPERATIONS_STORAGE_KEY = "kivisense-crm-standalone-members-v2";
 
 interface MemberOperationsStore {
   state: MemberOperationsState;
@@ -36,14 +36,17 @@ export function validMemberOperationsState(value: unknown): value is MemberOpera
       ids.add(entry.id); return true;
     });
   };
-  return rows("customers", () => true)
+  const completeTimestamps = (entry: Record<string, unknown>) => typeof entry.created_at === "string" && entry.created_at.length > 0 && typeof entry.updated_at === "string" && entry.updated_at.length > 0;
+  return rows("customers", (entry) => completeTimestamps(entry))
     && rows("brandUsers", (entry) => brand(entry.brand) && textOrNull(entry.customer_id) && textOrNull(entry.openid) && textOrNull(entry.unionid)
-      && (entry.is_deleted === undefined || entry.is_deleted === 0 || entry.is_deleted === 1)
+      && completeTimestamps(entry) && (entry.is_deleted === 0 || entry.is_deleted === 1)
       && (entry.phone === undefined || textOrNull(entry.phone)) && (entry.country_code === undefined || textOrNull(entry.country_code)))
     && rows("userProfiles", (entry) => typeof entry.user_id === "string" && [0, 1, null].includes(entry.has_watch as 0 | 1 | null) && [0, 1].includes(entry.accepts_marketing as number)
+      && completeTimestamps(entry)
       && (entry.tel === undefined || typeof entry.tel === "string") && optionalText(entry.tel_country_code) && optionalText(entry.areas_of_interest)
       && codeOrNull(entry.region) && codeOrNull(entry.favorite_series) && codeOrNull(entry.retailer))
     && rows("purchaseIntents", (entry) => brand(entry.brand) && textOrNull(entry.user_id) && [0, 1, 2, null].includes(entry.has_watch as number | null)
+      && completeTimestamps(entry)
       && [0, 1, 2, null].includes(entry.accepts_marketing as number | null) && [0, 1].includes(entry.hq_sync_status as number) && textOrNull(entry.error)
       && optionalText(entry.tel) && optionalText(entry.tel_country_code) && optionalText(entry.name) && optionalText(entry.email)
       && optionalText(entry.areas_of_interest) && codeOrNull(entry.region) && codeOrNull(entry.favorite_series) && codeOrNull(entry.retailer));

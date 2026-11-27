@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { IconCalendar, IconChevronDown, IconMapPin, IconMore, IconPlus, IconSearch, IconUser } from "@douyinfe/semi-icons";
-import { Banner, Button, Input, Modal, Select, Table, Tabs, TabPane, Tag, Typography } from "@douyinfe/semi-ui";
-import { FormSideSheet, DataList, DetailWorkspace, EmptyBlock, PageHeader, SideSection } from "@/components/CrmUi";
+import { ChevronDown as IconChevronDown, MoreHorizontal as IconMore, Plus as IconPlus, Search as IconSearch } from "lucide-react";
+import { Banner, Button, Input, Modal, Select, Table, Tabs, TabPane, Tag, Typography } from "@/components/crm/ui";
+import { FormSideSheet, DataList, DataValue, DetailWorkspace, EmptyBlock, PageHeader, SideSection } from "@/components/CrmUi";
 import { useCrm } from "@/stores/crm-store";
 import { brandLabels } from "@/stores/member-operations-store";
 import { useMarketing } from "@/stores/marketing-store";
@@ -10,7 +10,7 @@ import { PickupScheduleSection } from "./MarketingPickup";
 import { pickupScheduleForPrize, pickupSchedules } from "./marketing-pickup";
 import type { ActivityPrize, MarketingActivity, MarketingPickupSchedule, MarketingSlot, MarketingState } from "@/types/marketing";
 import { parseCreatedAt } from "@/features/dashboard/dashboard-model";
-import { navigate } from "@/utils/format";
+import { matchesSearch, navigate } from "@/utils/format";
 import { activityCreationIssue, activityPrizeAllocation, codeInventory, fulfillmentCapacity, hasActivityBusinessData, lotteryScope, marketingPermissions, needsReservation, prizeDefaultProbability, prizeQuantityMode, prizeTypeLabels, quota, sessionPrizeReadiness, winnable } from "./marketing-model";
 import { activityCodes, activityLifecycle, lifecycleLabels } from "./marketing-activity-code";
 import { ActivityEditor, ActivityConfigurationEditor, CodeImporter, PrizeFields } from "./MarketingEditor";
@@ -22,7 +22,7 @@ import { DateRange, DefinitionGrid, displayDate, displayDateRange, MarketingMenu
 import { SessionPrizeDrawer, sessionPrizeSummary } from "./MarketingSessionPrizes";
 
 function useClock() { const [now, setNow] = useState(Date.now); useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(timer); }, []); return now; }
-function activityMenu(state: MarketingState, activity: MarketingActivity, manage: boolean, now: number, run: ReturnType<typeof useAction>["run"], onConfigureSessions?: () => void) {
+export function activityMenu(state: MarketingState, activity: MarketingActivity, manage: boolean, now: number, run: ReturnType<typeof useAction>["run"], onConfigureSessions?: () => void) {
   const lifecycle = activityLifecycle(activity, now), start = parseCreatedAt(activity.startAt);
   const startActivity = () => {
     const sessionIssues = sessionPrizeReadiness(state, activity, now);
@@ -47,9 +47,11 @@ export function MarketingList({ migratedEntry }: { migratedEntry?: string }) {
   const { state } = useMarketing(), { currentUser } = useCrm(), access = marketingPermissions(currentUser), { run, feedback } = useAction(), now = useClock();
   const codes = useMemo(() => activityCodes(state), [state]);
   const [filters, setFilters] = useState({ search: "", brand: "ALL", mode: "ALL", status: "ALL", participation: "ALL" }), [editing, setEditing] = useState<MarketingActivity | null>(null);
-  const keyword = filters.search.trim().toLowerCase();
   const rows = state.activities.filter(row => access.brands.includes(row.brand))
-    .filter(row => (row.name.toLowerCase().includes(keyword) || codes.get(row.id)!.toLowerCase().includes(keyword)) &&
+    .filter(row => matchesSearch(filters.search, row, codes.get(row.id),
+      state.participations.filter((item) => item.activityId === row.id),
+      state.bookings.filter((item) => item.activityId === row.id),
+      state.awards.filter((item) => item.activityId === row.id)) &&
       (filters.brand === "ALL" || row.brand === filters.brand) && (filters.mode === "ALL" || row.mode === filters.mode) &&
       (filters.status === "ALL" || activityLifecycle(row, now) === filters.status) &&
       (filters.participation === "ALL" || (row.bookingEnabled ? "RESERVATION" : "DIRECT") === filters.participation));
@@ -60,7 +62,7 @@ export function MarketingList({ migratedEntry }: { migratedEntry?: string }) {
     {feedback}{migratedEntry && <Banner type="info" title="请选择活动查看相关记录" closeIcon={null} />}{creationIssue && <Banner type="warning" title={creationIssue} closeIcon={null} />}
     <section className="data-surface">
     <div className="table-toolbar">
-      <Input prefix={<IconSearch />} aria-label="搜索活动" placeholder="活动名称或编号" value={filters.search} onChange={value => update("search", value)} showClear />
+      <Input prefix={<IconSearch />} aria-label="搜索活动" placeholder="搜索全部活动字段" value={filters.search} onChange={value => update("search", value)} showClear />
       <Select aria-label="活动类型" value={filters.mode} optionList={options({ ALL: "全部类型", ONLINE: "线上活动", OFFLINE: "线下活动" })} onChange={value => update("mode", String(value))} />
       <Select aria-label="活动状态" value={filters.status} optionList={options({ ALL: "全部状态", ...lifecycleLabels })} onChange={value => update("status", String(value))} />
       <Select aria-label="参与方式" value={filters.participation} optionList={options({ ALL: "全部方式", RESERVATION: "预约参与", DIRECT: "直接参与" })} onChange={value => update("participation", String(value))} />
@@ -153,25 +155,23 @@ export function MarketingDetail({ activity, requestedTab, requestedSecondaryTab 
     ["参与方式", activity.bookingEnabled ? "预约参与" : "直接参与"],
     ["启用抽奖", activity.lotteryEnabled ? "是" : "否"],
   ];
-  return <><div className="marketing-detail"><DetailWorkspace eyebrow="营销活动" title={activity.name} backRoute="marketing"
+  return <><div className="marketing-detail"><DetailWorkspace eyebrow="营销活动" title={<DataValue value={activity.name} />} subtitle={`${brandLabels[activity.brand]} · ${activity.mode === "OFFLINE" ? "线下活动" : "线上活动"} · ${activity.bookingEnabled ? "预约参与" : "直接参与"}`} backRoute="marketing"
     tags={<>
-      <LifecycleTag activity={activity} now={now} /><span>{brandLabels[activity.brand]} · {activity.mode === "OFFLINE" ? "线下活动" : "线上活动"} · {activity.bookingEnabled ? "预约参与" : "直接参与"}</span>
-      <span className="marketing-record-metadata"><span><IconUser aria-hidden /> 创建人：{creator}</span>{activity.mode === "OFFLINE" && <span><IconMapPin aria-hidden /> {activity.location || "未设置地点"}</span>}<span><IconCalendar aria-hidden /> {displayDateRange(activity.startAt, activity.endAt).compact}</span></span>
+      <LifecycleTag activity={activity} now={now} />
     </>}
     actions={<>{activity.status === "DRAFT" && <Button theme="solid" disabled={!access.manage} onClick={() => run({ type: "STATUS", activityId: activity.id, status: "PUBLISHED" })}>发布活动</Button>}<MarketingMenu menu={[
       ...activityMenu(state, activity, access.manage, now, run, () => go("prizes")),
     ]}><Button size="small" icon={<IconChevronDown />} iconPosition="right" aria-label="活动状态操作">活动状态操作</Button></MarketingMenu></>}
     sidebar={<>
-      <SideSection title="活动信息" onEdit={() => setEditing(true)} editDisabled={!access.manage}><DataList rows={coreInfo} />
-        {activity.bookingEnabled && <div className="marketing-rail-rule"><h3>活动预约</h3><DataList rows={[
+      <SideSection title="活动信息" onEdit={() => setEditing(true)} editDisabled={!access.manage} editLabel="编辑活动信息"><DataList rows={coreInfo} /></SideSection>
+      {activity.bookingEnabled && <SideSection title="预约设置" onEdit={() => setEditing(true)} editDisabled={!access.manage} editLabel="编辑预约设置"><DataList rows={[
           ["预约开放", displayDate(activity.bookingStart)], ["预约截止", displayDate(activity.bookingEnd)],
           ["完成条件", activity.completion === "CHECKIN" ? "签到即完成" : "工作人员确认完成"],
           ["允许取消", activity.allowCancel ? "截止前且未签到" : "不允许"], ["允许改约", activity.allowReschedule ? "允许" : "不允许"],
           ["现场报名", activity.allowWalkIn ? "允许" : "不允许"], ["活动场次", String(activity.slots.length)],
-        ]} /></div>}
-        <div className="marketing-rail-rule"><h3>活动规则</h3><ActivityRuleContent activity={activity} /></div>
-      </SideSection>
-      {activity.lotteryEnabled && <SideSection title="抽奖设置" onEdit={() => setConfiguration("lottery")} editDisabled={!access.manage}><DataList rows={[
+        ]} /></SideSection>}
+      <SideSection title="活动规则" onEdit={() => setEditing(true)} editDisabled={!access.manage} editLabel="编辑活动规则"><ActivityRuleContent activity={activity} /></SideSection>
+      {activity.lotteryEnabled && <SideSection title="抽奖设置" onEdit={() => setConfiguration("lottery")} editDisabled={!access.manage} editLabel="编辑抽奖设置"><DataList rows={[
         ["抽奖方式", lotteryScope(activity) === "ACTIVITY" ? "按活动抽奖" : "按场次抽奖"],
         ["抽奖时间", displayDateRange(activity.lotteryStart, activity.lotteryEnd).compact],
         ["完成后发放次数", String(activity.grantCount)], ["累计抽奖上限", String(activity.drawLimit)],

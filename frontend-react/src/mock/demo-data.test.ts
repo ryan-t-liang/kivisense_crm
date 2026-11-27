@@ -30,15 +30,42 @@ describe("Kivisense CRM prototype dataset", () => {
     }
   });
 
+  it("keeps the converted Lead and source Deal relationship one-to-one", () => {
+    const state = createDemoState();
+    const convertedLeads = state.leads.filter((lead) => lead.status === "CONVERTED");
+    const sourcedDeals = state.deals.filter((deal) => deal.sourceLeadId);
+    expect(sourcedDeals).toHaveLength(convertedLeads.length);
+    expect(new Set(sourcedDeals.map((deal) => deal.sourceLeadId)).size).toBe(sourcedDeals.length);
+    expect(new Set(convertedLeads.map((lead) => lead.convertedDealId)).size).toBe(convertedLeads.length);
+    for (const lead of convertedLeads) {
+      const deal = state.deals.find((item) => item.id === lead.convertedDealId);
+      expect(deal).toBeDefined();
+      expect(deal?.sourceLeadId).toBe(lead.id);
+      expect(deal?.distributorId).toBe(lead.distributorId);
+      expect(deal?.primaryContactId).toBe(lead.contactId);
+    }
+    for (const lead of state.leads.filter((item) => item.status !== "CONVERTED")) {
+      expect(state.deals.some((deal) => deal.sourceLeadId === lead.id)).toBe(false);
+    }
+  });
+
   it("uses the requested lifecycle without an Opportunity model", () => {
     const state = createDemoState();
     expect(new Set(state.leads.map((item) => item.status))).toEqual(new Set(["NEW", "CONTACTED", "NURTURING", "QUALIFIED", "CONVERTED", "UNQUALIFIED"]));
     expect(new Set(state.deals.map((item) => item.stage))).toEqual(new Set(["DISCOVERY", "SOLUTION", "QUOTATION", "NEGOTIATION", "WON", "LOST"]));
   });
 
-  it("does not contain monetary fields", () => {
-    const json = JSON.stringify(createDemoState()).toLowerCase();
-    for (const forbidden of ["revenue", "discount", "dealvalue", "quotationamount", "price"]) expect(json).not.toContain(forbidden);
+  it("keeps deal values out of CRM records while allowing catalog plan pricing", () => {
+    const state = createDemoState();
+    const commercialRecords = JSON.stringify({ leads: state.leads, deals: state.deals }).toLowerCase();
+    for (const forbidden of ["revenue", "discount", "dealvalue", "quotationamount", "price"]) expect(commercialRecords).not.toContain(forbidden);
+
+    const plans = state.products.flatMap((product) => product.plans);
+    expect(plans.some((plan) => plan.pricingMode === "FIXED")).toBe(true);
+    for (const plan of plans) {
+      if (plan.pricingMode === "FIXED") expect(plan.unitPrice).toBeGreaterThanOrEqual(0);
+      if (plan.pricingMode === "CONTACT") expect(plan.unitPrice).toBeUndefined();
+    }
   });
 
   it("returns a fresh reset state", () => {

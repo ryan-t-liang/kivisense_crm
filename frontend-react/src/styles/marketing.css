@@ -7,7 +7,7 @@
 .marketing-field { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; font-size: 12px; line-height: 18px; font-weight: 500; color: var(--crm-text-2); }
 .marketing-form-grid { gap: 16px; }
 .marketing-form-section h2 { margin: 0; font-size: 14px; line-height: 20px; }
-.marketing-field .semi-select, .marketing-field .semi-input-number { width: 100%; min-width: 0; }
+.marketing-field .crm-select, .marketing-field .crm-number-input { width: 100%; min-width: 0; }
 .marketing-activity-name { font-weight: 500; }
 .marketing-activity-code { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--crm-text-3); }
 .marketing-date-range { line-height: 1.5; font-variant-numeric: tabular-nums; }
@@ -15,7 +15,7 @@
 .marketing-form-section > h2 { margin-bottom: 12px; }
 .marketing-form-section + .marketing-form-section { margin-top: 20px; }
 .marketing-switch-field { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; min-height: 32px; }
-.marketing-switch-field > .semi-switch { flex-shrink: 0; }
+.marketing-switch-field > [data-slot="switch"] { flex-shrink: 0; }
 .marketing-mode-options { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .marketing-mode-options small { display: block; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--crm-text-3); font-weight: 400; }
 .marketing-field-help { font-size: 12px; line-height: 18px; color: var(--crm-text-3); }
@@ -23,16 +23,13 @@
 .marketing-phases { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 4px 0; }
 .marketing-redemption .data-list dd { overflow-wrap: anywhere; }
 .marketing-detail code, .marketing-redemption-surface code { overflow-wrap: anywhere; }
-.marketing-record-metadata { width: 100%; display: flex; gap: 15px; flex-wrap: wrap; align-items: center; font-size: 14px; line-height: 20px; color: var(--crm-text-2); }
-.marketing-record-metadata > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.marketing-detail .detail-tags > .semi-tag { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
-.marketing-rail-rule { margin-top: 20px; }
+.marketing-detail .detail-tags > .crm-tag { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.marketing-rail-rule { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--crm-border); }
 .marketing-rail-rule h3 { margin: 0 0 15px; font-size: 12px; font-weight: 600; }
 .marketing-rail-rule .marketing-rule-content p { margin-bottom: 15px; }
-.marketing-detail .marketing-record-metadata { margin: 0; }
 .marketing-panel-actions { justify-content: flex-end; margin-bottom: 20px; }
 .marketing-record-content { min-width: 0; margin-bottom: 20px; }
-.marketing-record-content > .semi-banner { margin-bottom: 20px; }
+.marketing-record-content > .crm-banner { margin-bottom: 20px; }
 .marketing-prize-booking-history { min-width: 0; margin-top: 20px; }
 .marketing-definition { margin: 0; min-width: 0; }
 .marketing-definition > div { min-width: 0; }
@@ -41,9 +38,12 @@
 .marketing-definition-wide { grid-column: 1 / -1; }
 .marketing-rich-toolbar { flex-wrap: wrap; }
 .marketing-editor { min-width: 0; }
-.marketing-editor .semi-banner { margin-bottom: 20px; }
+.marketing-editor .crm-banner { margin-bottom: 20px; }
 .marketing-summary-cell { display: grid; justify-items: start; gap: 4px; min-width: 0; line-height: 1.5; }
 .marketing-summary-cell small { color: var(--crm-text-3); }
+.marketing-task-progress { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.marketing-task-progress strong { color: var(--crm-text); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.marketing-task-progress span { color: var(--crm-text-3); font-size: 12px; line-height: 18px; }
 .marketing-clue-progress { display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; font-size: 12px; line-height: 18px; }
 .marketing-clue-progress span, .marketing-clue-detail strong { color: var(--crm-text-3); font-weight: 500; }
 .marketing-clue-progress [data-complete="true"], .marketing-clue-detail [data-complete="true"] { color: var(--crm-brand); }
@@ -54,9 +54,9 @@
 .marketing-session-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .marketing-probability-summary { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 15px; margin-top: 20px; font-size: 14px; line-height: 22px; }
 .marketing-adjust-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, 0.45fr); gap: 16px; margin: 20px 0; }
-.marketing-session-prize-drawer .semi-table-wrapper { min-width: 0; }
+.marketing-session-prize-drawer .crm-table-shell { min-width: 0; }
 .marketing-code-summary { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 12px 0 20px; }
-.marketing-rich-toolbar .semi-button { min-width: 32px; }
+.marketing-rich-toolbar button { min-width: 32px; }
 .marketing-rich-toolbar [aria-label="加粗"] { font-weight: 700; }
 .marketing-rich-toolbar [aria-label="斜体"] { font-style: italic; }
 .marketing-rich-editor .tiptap { min-height: 180px; max-height: 260px; overflow-y: auto; padding: 16px; color: var(--crm-text); font-size: 14px; line-height: 22px; font-weight: 400; outline: none; }
@@ -65,7 +65,7 @@
 .marketing-rule-content p, .marketing-rich-editor .tiptap p { margin: 0 0 12px; }
 .marketing-rule-content p:last-child, .marketing-rich-editor .tiptap p:last-child { margin-bottom: 0; }
 .marketing-rule-content ul, .marketing-rule-content ol, .marketing-rich-editor .tiptap ul, .marketing-rich-editor .tiptap ol { margin: 12px 0; padding-left: 24px; }
-.marketing-rule-content a, .marketing-rich-editor .tiptap a { color: var(--semi-color-link); text-decoration: underline; }
+.marketing-rule-content a, .marketing-rich-editor .tiptap a { color: var(--crm-brand); text-decoration: underline; }
 .marketing-rule summary { cursor: pointer; font-size: 14px; font-weight: 500; padding: 8px 0; }
 .marketing-prize-editor .marketing-definition { margin-bottom: 16px; }
 .marketing-prize-editor .marketing-field + .marketing-field { margin-top: 12px; }

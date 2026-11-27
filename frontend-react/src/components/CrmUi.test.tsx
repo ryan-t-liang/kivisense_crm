@@ -4,11 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FormSideSheet } from "./CrmUi";
 
-// Semi's optional Lottie dependency probes canvas at import; JSDOM has no canvas engine.
-vi.hoisted(() => Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-  configurable: true, value: () => ({ fillRect: () => {}, fillStyle: "" }),
-}));
-
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: ReturnType<typeof createRoot> | undefined;
 afterEach(async () => {
@@ -25,9 +20,9 @@ describe("shared create/edit side sheet", () => {
     await act(async () => root!.render(<FormSideSheet visible title="编辑活动" onOk={save} onCancel={cancel} motion={false}>
       <input aria-label="活动名称" defaultValue="Existing user draft" />
     </FormSideSheet>));
-    const sheet = document.querySelector(".semi-sidesheet")!;
+    const sheet = document.querySelector('[data-slot="sheet-content"]')!;
     expect(sheet).not.toBeNull();
-    expect(document.querySelector(".semi-modal")).toBeNull();
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
     expect((sheet.querySelector("input") as HTMLInputElement).value).toBe("Existing user draft");
     const buttons = [...sheet.querySelectorAll<HTMLButtonElement>(".sheet-footer button")];
     await act(async () => buttons.find(button => button.textContent === "保存")!.click());

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, InputNumber, Modal, Radio, RadioGroup, Select, Switch, Table, Tag } from "@douyinfe/semi-ui";
+import { Banner, Button, InputNumber, Modal, Radio, RadioGroup, Select, Switch, Table, Tag } from "@/components/crm/ui";
 import { FormSideSheet } from "@/components/CrmUi";
 import { useCrm } from "@/stores/crm-store";
 import { useMarketing } from "@/stores/marketing-store";

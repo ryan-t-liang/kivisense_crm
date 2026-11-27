@@ -35,9 +35,9 @@ async function route(hash, heading) {
   await page.goto(`${base}/#${hash}`, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: heading, exact: true }).first().waitFor();
 }
-async function selectSemi(locator, option) {
+async function selectOption(locator, option) {
   await locator.click();
-  await page.locator(".semi-select-option:visible").filter({ hasText: option }).click();
+  await page.locator("[data-slot=select-item]:visible").filter({ hasText: option }).click();
 }
 
 try {
@@ -49,7 +49,7 @@ try {
   const userMenuLayout = await page.evaluate(() => {
     const topbar = document.querySelector(".topbar")?.getBoundingClientRect();
     const menu = document.querySelector(".user-menu")?.getBoundingClientRect();
-    const avatar = document.querySelector(".user-menu .semi-avatar")?.getBoundingClientRect();
+    const avatar = document.querySelector(".user-menu .crm-avatar")?.getBoundingClientRect();
     const copy = document.querySelector(".user-menu-copy")?.getBoundingClientRect();
     return topbar && menu && avatar && copy ? { topbar: { top: topbar.top, bottom: topbar.bottom }, menu: { top: menu.top, bottom: menu.bottom }, avatarCenter: avatar.top + avatar.height / 2, copyCenter: copy.top + copy.height / 2 } : null;
   });
@@ -63,7 +63,7 @@ try {
   for (const [hash, heading] of routeChecks) { await route(hash, heading); await shot(`${hash}-1440x900`); }
   pass("All primary routes render at 1440x900", `${routeChecks.length + 1} routes`);
 
-  await page.waitForFunction(() => Boolean(localStorage.getItem("kivisense-crm-prototype-v1") && localStorage.getItem("kivisense-member-operations-v1")));
+  await page.waitForFunction(() => Boolean(localStorage.getItem("kivisense-crm-prototype-v1") && localStorage.getItem("kivisense-member-operations-v2")));
   const salesBeforeMemberOperations = await page.evaluate(() => localStorage.getItem("kivisense-crm-prototype-v1"));
   await route("member-customers", "集团客户");
   await page.getByRole("link", { name: "customer-1001", exact: true }).click();
@@ -73,43 +73,43 @@ try {
   await page.locator(".member-profile-card").filter({ hasText: "user-gp-1001-a" }).click();
   await page.getByRole("heading", { name: "gp · user-gp-1001-a", exact: true }).waitFor();
   await page.getByRole("tab", { name: "品牌用户资料", exact: true }).click();
-  const intentSnapshotBeforeProfileEdit = await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked"));
-  await selectSemi(page.locator(".data-panel .page-actions .semi-select"), "0 · 否");
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").userProfiles?.find((item) => item.id === "profile-gp-1001-a")?.has_watch === 0);
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked")), intentSnapshotBeforeProfileEdit);
+  const intentSnapshotBeforeProfileEdit = await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked"));
+  await selectOption(page.locator(".data-panel .page-actions .crm-select"), "0 · 否");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").userProfiles?.find((item) => item.id === "profile-gp-1001-a")?.has_watch === 0);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked")), intentSnapshotBeforeProfileEdit);
   await page.getByRole("tab", { name: "购买意向", exact: true }).click();
   await page.getByRole("link", { name: /王婧怡（Demo）/ }).click();
   await page.getByRole("heading", { name: "王婧怡（Demo）", exact: true }).waitFor();
-  await selectSemi(page.locator(".detail-actions .semi-select"), "2 · 否");
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked")?.has_watch === 2);
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").userProfiles?.find((item) => item.id === "profile-gp-1001-a")?.has_watch), 0);
+  await selectOption(page.locator(".detail-actions .crm-select"), "2 · 否");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked")?.has_watch === 2);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").userProfiles?.find((item) => item.id === "profile-gp-1001-a")?.has_watch), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("kivisense-crm-prototype-v1")), salesBeforeMemberOperations);
   pass("customer → user + user_profile → user_purchase_intent path and isolated persistence"); await shot("member-purchase-intent-detail");
 
   await route("settings", "Prototype Settings");
   await page.getByRole("button", { name: "Reset Member Demo Data", exact: true }).click();
   await page.getByRole("button", { name: "confirm", exact: true }).click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked")?.has_watch === 1);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").purchaseIntents?.find((item) => item.id === "intent-gp-linked")?.has_watch === 1);
   assert.equal(await page.evaluate(() => localStorage.getItem("kivisense-crm-prototype-v1")), salesBeforeMemberOperations);
   pass("Member reset preserves Sales LocalStorage");
 
   await route("purchase-intents", "品牌购买意向");
   assert.ok(await page.getByText("未关联（NULL）", { exact: true }).count() > 0);
-  await selectSemi(page.locator(".page-actions .semi-select"), "Ulysse Nardin");
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v1") || "{}").brandScope === "un");
-  assert.equal(await page.locator(".data-surface .semi-tag").filter({ hasText: /^gp$/ }).count(), 0);
-  await selectSemi(page.locator(".page-actions .semi-select"), "全部品牌");
+  await selectOption(page.locator(".page-actions .crm-select"), "Ulysse Nardin");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-member-operations-v2") || "{}").brandScope === "un");
+  assert.equal(await page.locator(".data-surface .crm-tag").filter({ hasText: /^gp$/ }).count(), 0);
+  await selectOption(page.locator(".page-actions .crm-select"), "全部品牌");
   pass("Brand scope and unlinked Purchase Intent behavior"); await shot("purchase-intents-brand-scope");
 
   await route("leads", "Leads");
   await page.getByRole("button", { name: /Create Lead/ }).click();
   const sheet = page.getByRole("dialog").filter({ hasText: "Create Lead" });
-  await sheet.getByLabel("Lead Name", { exact: true }).fill("L'Oréal Interactive Beauty Launch");
+  await sheet.getByLabel("线索描述", { exact: true }).fill("L'Oréal Interactive Beauty Launch");
   await sheet.getByRole("button", { name: /Create Lead/ }).click();
   await page.getByRole("heading", { name: "L'Oréal Interactive Beauty Launch", exact: true }).waitFor();
   pass("Create Lead and navigate to detail"); await shot("lead-created-detail");
 
-  await selectSemi(page.locator(".detail-actions .semi-select").nth(1), "已确认");
+  await selectOption(page.locator(".detail-actions .crm-select").nth(1), "已确认");
   const convert = page.getByRole("button", { name: "Convert to Deal", exact: true });
   await convert.waitFor();
   await page.waitForTimeout(250);
@@ -121,8 +121,8 @@ try {
   assert.ok((await page.evaluate(() => JSON.parse(localStorage.getItem("kivisense-crm-prototype-v1") || "{}").deals.length)) >= 25);
   pass("Qualified Lead converts to Deal and persists"); await shot("converted-deal-detail");
 
-  await selectSemi(page.locator(".detail-sidebar .side-field .semi-select").nth(0), "Kiviview");
-  await selectSemi(page.locator(".detail-sidebar .side-field .semi-select").nth(1), "Image AR");
+  await selectOption(page.locator(".detail-sidebar .side-field .crm-select").nth(0), "Kiviview");
+  await selectOption(page.locator(".detail-sidebar .side-field .crm-select").nth(1), "Image AR");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => { const state = JSON.parse(localStorage.getItem("kivisense-crm-prototype-v1") || "{}"); const deal = state.deals.find((item) => item.name === "L'Oréal Interactive Beauty Launch Deal"); return deal?.productId === "product-kiviview" && deal.capabilityIds.includes("cap-1"); });
   pass("Deal Product and Add-ons update");
@@ -179,7 +179,7 @@ try {
   await page.getByLabel("New Add-on", { exact: true }).fill("Spatial Audio"); await page.getByRole("button", { name: /Add/ }).click(); await page.getByText("Spatial Audio", { exact: true }).waitFor(); pass("HQ Product edit and Add-on management");
 
   const userSelect = page.locator(".demo-user-select");
-  await selectSemi(userSelect, "Jason · Distributor Manager");
+  await selectOption(userSelect, "Jason · Distributor Manager");
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-crm-prototype-v1") || "{}").currentUserId === "user-jason");
   await route("products/product-kivicube", "Kivicube"); assert.equal(await page.getByRole("button", { name: "Edit Product", exact: true }).count(), 0); assert.equal(await page.getByLabel("New Add-on", { exact: true }).count(), 0); pass("Distributor Product catalog is read-only");
   await page.goto(`${base}/#member-customers`, { waitUntil: "networkidle" });
@@ -193,7 +193,7 @@ try {
   assert.ok(scopedLeadCount > 0 && scopedLeadCount < 36);
   pass("Distributor role changes navigation and data scope", `${scopedLeadCount} Leads`); await shot("dashboard-distributor-1440x900");
 
-  await selectSemi(page.locator(".demo-user-select"), "Ryan · Kivisense Super Admin");
+  await selectOption(page.locator(".demo-user-select"), "Ryan · Kivisense Super Admin");
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("kivisense-crm-prototype-v1") || "{}").currentUserId === "user-ryan");
   for (const [width, height] of [[1600, 900], [1920, 1080], [1024, 768]]) { await page.setViewportSize({ width, height }); for (const [hash, heading] of [["dashboard", "业务总览"], ["leads", "Leads"], ["deals", "Deals"]]) { await route(hash, heading); await shot(`${hash}-${width}x${height}`); } }
   for (const [hash, heading] of [["member-customers", "集团客户"], ["brand-members", "品牌会员"], ["purchase-intents", "品牌购买意向"]]) { await route(hash, heading); await shot(`${hash}-1024x768`); }

@@ -11,7 +11,7 @@ await mkdir(root, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Los_Angeles" });
 const page = await context.newPage(); page.setDefaultTimeout(15_000);
-const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v1", "kivisense-marketing-prototype-v1"];
+const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v2", "kivisense-marketing-prototype-v1"];
 const results = [], evidence = [], errors = [], requests = []; let checkpoint = "startup";
 page.on("pageerror", (error) => errors.push({ checkpoint, error: error.message }));
 page.on("console", (message) => { if (message.type() === "error") errors.push({ checkpoint, error: message.text() }); });
@@ -25,11 +25,11 @@ async function route(path, heading) { await page.goto(`${base}/#${path}`, { wait
 async function step(name) { await page.locator(".marketing-editor-nav").getByText(name, { exact: true }).click(); }
 async function select(label, value) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
-  await page.locator(".semi-select-option:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click();
+  await page.locator("[data-slot=select-item]:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click();
 }
-async function confirm() { const modal = page.locator(".semi-modal:visible").last(); await modal.getByRole("button", { name: /^(confirm|保存奖品|保存场次)$/ }).click(); await modal.waitFor({ state: "hidden" }); }
-async function more(name) { await page.locator(".semi-modal:visible").waitFor({ state: "hidden" }); await page.getByRole("button", { name: "更多操作", exact: true }).click(); await page.waitForTimeout(150); await page.locator(".semi-dropdown-item:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
-async function rowAction(row, name) { await page.locator(".semi-modal:visible").waitFor({ state: "hidden" }); await page.waitForTimeout(150); const direct = row.getByRole("button", { name, exact: true }); if (await direct.count()) return direct.click(); await row.getByRole("button", { name: "更多", exact: true }).click(); await page.waitForTimeout(150); await page.locator(".semi-dropdown-item:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
+async function confirm() { const modal = page.locator(".crm-modal-surface:visible").last(); await modal.getByRole("button", { name: /^(confirm|保存奖品|保存场次)$/ }).click(); await modal.waitFor({ state: "hidden" }); }
+async function more(name) { await page.locator(".crm-modal-surface:visible").waitFor({ state: "hidden" }); await page.getByRole("button", { name: "更多操作", exact: true }).click(); await page.waitForTimeout(150); await page.locator("[data-slot=dropdown-menu-item]:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
+async function rowAction(row, name) { await page.locator(".crm-modal-surface:visible").waitFor({ state: "hidden" }); await page.waitForTimeout(150); const direct = row.getByRole("button", { name, exact: true }); if (await direct.count()) return direct.click(); await row.getByRole("button", { name: "更多", exact: true }).click(); await page.waitForTimeout(150); await page.locator("[data-slot=dropdown-menu-item]:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
 async function shot(name) {
   await page.waitForTimeout(250);
   const layout = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth }));
@@ -118,12 +118,12 @@ try {
   for (const slot of [...copy.slots, ...copy.pool.flatMap((item) => item.slots)]) assert.deepEqual([slot.startAt, slot.endAt, slot.bookingClosesAt, slot.checkinStart, slot.checkinEnd], Array(5).fill(""));
   for (const key of ["participations", "bookings", "chances", "draws", "awards", "redemptions"]) assert.deepEqual(state[key], before[key]);
   assert.deepEqual(state.activities.find((row) => row.id === ended.id), before.activities.find((row) => row.id === ended.id)); await shot("C-copy-empty-dates-and-counts");
-  await page.getByRole("button", { name: "编辑活动", exact: true }).click(); assert.equal(await page.getByLabel("活动开始", { exact: true }).inputValue(), ""); await shot("C-copy-editor-empty"); await page.locator(".semi-sidesheet:visible").getByRole("button", { name: "取消", exact: true }).click();
+  await page.getByRole("button", { name: "编辑活动", exact: true }).click(); assert.equal(await page.getByLabel("活动开始", { exact: true }).inputValue(), ""); await shot("C-copy-editor-empty"); await page.locator(".crm-sheet:visible").getByRole("button", { name: "取消", exact: true }).click();
   await route(`marketing/activity/${copy.id}/lottery`, copy.name);
-  const codeRow = page.locator(".semi-table-row").filter({ hasText: copy.pool.find((item) => item.method === "REDEMPTION_CODE").name });
-  await rowAction(codeRow, "导入兑换码"); await page.getByLabel("兑换码文本", { exact: true }).fill("FINAL-UNUSED-DRAFT"); await page.getByRole("button", { name: "确认导入兑换码", exact: true }).click(); await page.locator(".semi-modal:visible").getByRole("button", { name: "完成", exact: true }).click();
+  const codeRow = page.locator(".crm-table tbody tr").filter({ hasText: copy.pool.find((item) => item.method === "REDEMPTION_CODE").name });
+  await rowAction(codeRow, "导入兑换码"); await page.getByLabel("兑换码文本", { exact: true }).fill("FINAL-UNUSED-DRAFT"); await page.getByRole("button", { name: "确认导入兑换码", exact: true }).click(); await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "完成", exact: true }).click();
   await more("删除无记录草稿"); await page.getByRole("heading", { name: "删除草稿活动？", exact: true }).waitFor(); await shot("C-delete-second-confirm");
-  await page.locator(".semi-modal:visible").getByRole("button", { name: "cancel", exact: true }).click(); assert.ok((await read())[2].activities.some((row) => row.id === copy.id));
+  await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "cancel", exact: true }).click(); assert.ok((await read())[2].activities.some((row) => row.id === copy.id));
   await more("删除无记录草稿"); await confirm(); await page.getByRole("heading", { name: "营销活动", exact: true }).waitFor();
   state = (await read())[2]; assert.equal(state.activities.some((row) => row.id === copy.id), false); assert.equal(state.activities.flatMap((row) => row.pool.flatMap((item) => item.codes)).some((code) => code.code === "FINAL-UNUSED-DRAFT"), false);
   for (const key of ["participations", "bookings", "chances", "draws", "awards", "redemptions"]) assert.deepEqual(state[key], before[key]);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banner, Button, Empty, Modal, Skeleton } from "@douyinfe/semi-ui";
+import { Banner, Button, Empty, Modal, Skeleton } from "@/components/crm/ui";
 import { PageHeader, SideSection } from "@/components/CrmUi";
 import { useCrm } from "@/stores/crm-store";
 import { useMemberOperations } from "@/stores/member-operations-store";

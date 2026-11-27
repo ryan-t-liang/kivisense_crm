@@ -1,13 +1,13 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Banner, Button, Input, Select, TabPane, Table, Tabs, Tag, Toast } from "@douyinfe/semi-ui";
-import { IconSearch } from "@douyinfe/semi-icons";
-import { FormSideSheet, DataList, DetailWorkspace, EmptyBlock, PageHeader, SideSection, TableEntity } from "@/components/CrmUi";
+import { Banner, Button, Input, Select, TabPane, Table, Tabs, Tag, Toast } from "@/components/crm/ui";
+import { Search as IconSearch } from "lucide-react";
+import { FormSideSheet, DataList, DataValue, DetailWorkspace, EmptyBlock, PageHeader, SideSection, TableEntity } from "@/components/CrmUi";
 import { describeSowindPhoneMatch } from "@/features/member-operations/member-model";
 import { readBrandPhone, readIntentPhone } from "@/features/member-operations/sowind-read";
 import { brandLabels, useMemberOperations } from "@/stores/member-operations-store";
 import { useCrm } from "@/stores/crm-store";
 import type { MemberBrandScope, SowindBrandCode, SowindBrandUser, SowindIntentChoice, SowindPurchaseIntent, SowindPurchaseIntentInput, SowindUserProfile } from "@/types/member-operations";
-import { navigate } from "@/utils/format";
+import { dateTime, matchesSearch, navigate } from "@/utils/format";
 import { MemberMarketingRecords } from "@/features/marketing/MarketingPages";
 import { brandScopeLabels } from "@/utils/brand-display";
 
@@ -73,7 +73,13 @@ function MemberCustomerList() {
   const [keyword, setKeyword] = useState("");
   const rows = useMemo(() => state.customers.filter((customer) => {
     const users = state.brandUsers.filter((item) => item.customer_id === customer.id);
-    return (state.brandScope === "ALL" || users.some((item) => item.brand === state.brandScope)) && (!keyword || `${customer.id} ${users.map((item) => item.id).join(" ")}`.toLowerCase().includes(keyword.toLowerCase()));
+    const profiles = state.userProfiles.filter((profile) =>
+      users.some((user) => user.id === profile.user_id),
+    );
+    const intents = state.purchaseIntents.filter((intent) =>
+      intent.user_id ? users.some((user) => user.id === intent.user_id) : false,
+    );
+    return (state.brandScope === "ALL" || users.some((item) => item.brand === state.brandScope)) && matchesSearch(keyword, customer, users, profiles, intents);
   }), [keyword, state]);
   const columns = [
     { title: "集团客户", dataIndex: "id", width: 230, render: (value: string) => <TableEntity name={value} detail="customer.id" route={`member-customers/${value}`} /> },
@@ -96,7 +102,7 @@ function MemberCustomerDetail({ id }: { id: string }) {
   const users = state.brandUsers.filter((item) => item.customer_id === id);
   const userIds = new Set(users.map((item) => item.id));
   const intents = state.purchaseIntents.filter((item) => item.user_id && userIds.has(item.user_id));
-  return <DetailWorkspace eyebrow="会员与品牌运营 / customer" title={customer.id} subtitle="集团客户主档（仅展示已确认字段）" backRoute="member-customers" tags={<>{users.map((user) => <BrandTag key={user.id} brand={user.brand} />)}{new Set(users.map((user) => user.brand)).size > 1 && <Tag color="amber" size="small">跨品牌关联</Tag>}</>} actions={<BrandScopeSelect />} tabs={<Tabs className="record-tabs">
+  return <DetailWorkspace eyebrow="会员与品牌运营 / customer" title={<DataValue value={customer.id} />} subtitle="集团客户主档（仅展示已确认字段）" backRoute="member-customers" tags={<>{users.map((user) => <BrandTag key={user.id} brand={user.brand} />)}{new Set(users.map((user) => user.brand)).size > 1 && <Tag color="amber" size="small">跨品牌关联</Tag>}</>} actions={<BrandScopeSelect />} tabs={<Tabs className="record-tabs">
     <TabPane tab="集团主档" itemKey="overview"><section className="data-panel"><PageHeader title="customer" description="已核对附件 Sowind SQL：集团主档仅含主键与创建、更新时间。" /><DataList rows={[["customer.id", customer.id], ["关联 user 数", users.length], ["关联购买意向数", intents.length]]} /></section></TabPane>
     <TabPane tab="品牌用户" itemKey="users"><div className="member-profile-grid">{users.map((user) => <a className="member-profile-card" key={user.id} href={`#brand-members/${user.id}`}><header><BrandTag brand={user.brand} />{profileFor(state.userProfiles, user.id) ? <Tag size="small" color="green">有 user_profile</Tag> : <Tag size="small" color="amber">资料缺失</Tag>}</header><strong>{user.id}</strong><span>{raw(user.openid)}</span><small>来源：user + user_profile</small></a>)}</div></TabPane>
     <TabPane tab="购买意向" itemKey="intents"><IntentLinks rows={intents} /></TabPane>
@@ -110,15 +116,25 @@ export function BrandMembersPage({ id }: { id?: string }) {
 function BrandMemberList() {
   const { state } = useMemberOperations();
   const [keyword, setKeyword] = useState("");
-  const rows = state.brandUsers.filter((item) => (state.brandScope === "ALL" || item.brand === state.brandScope) && (!keyword || `${item.id} ${item.openid} ${item.unionid} ${readBrandPhone(item, state.userProfiles).country} ${readBrandPhone(item, state.userProfiles).number}`.toLowerCase().includes(keyword.toLowerCase())));
+  const rows = state.brandUsers.filter((item) =>
+    (state.brandScope === "ALL" || item.brand === state.brandScope) &&
+    matchesSearch(
+      keyword,
+      item,
+      profileFor(state.userProfiles, item.id),
+      state.customers.find((customer) => customer.id === item.customer_id),
+      state.purchaseIntents.filter((intent) => intent.user_id === item.id),
+      readBrandPhone(item, state.userProfiles),
+    ),
+  );
   const columns = [
     { title: "品牌用户身份", dataIndex: "id", width: 250, render: (value: string, item: SowindBrandUser) => <TableEntity name={value} detail="user.id" route={`brand-members/${item.id}`} /> },
-    { title: "brand", dataIndex: "brand", width: 90, render: (value: SowindBrandCode) => <BrandTag brand={value} /> },
-    { title: "customer_id", dataIndex: "customer_id", width: 160, render: (value: string | null) => value ? <a href={`#member-customers/${value}`}>{value}</a> : <Tag color="amber" size="small">未关联（NULL）</Tag> },
-    { title: "openid", dataIndex: "openid", width: 190, render: raw },
-    { title: "unionid", dataIndex: "unionid", width: 190, render: raw },
+    { title: "品牌", dataIndex: "brand", width: 90, render: (value: SowindBrandCode) => <BrandTag brand={value} /> },
+    { title: "集团客户 ID", dataIndex: "customer_id", width: 160, render: (value: string | null) => value ? <a href={`#member-customers/${value}`}>{value}</a> : <Tag color="amber" size="small">未关联</Tag> },
+    { title: "微信 OpenID", dataIndex: "openid", width: 190, render: raw },
+    { title: "微信 UnionID", dataIndex: "unionid", width: 190, render: raw },
     { title: "国家码 + 手机号", width: 175, render: (_: unknown, item: SowindBrandUser) => phone(readBrandPhone(item, state.userProfiles).country, readBrandPhone(item, state.userProfiles).number) },
-    { title: "user_profile", width: 125, render: (_: unknown, item: SowindBrandUser) => profileFor(state.userProfiles, item.id) ? "已关联" : <Tag color="amber" size="small">资料缺失</Tag> },
+    { title: "会员资料", width: 125, render: (_: unknown, item: SowindBrandUser) => profileFor(state.userProfiles, item.id) ? "已关联" : <Tag color="amber" size="small">资料缺失</Tag> },
   ];
   return <div className="page member-workspace"><PageHeader title="品牌会员" description="品牌会员详情由 user 与 user_profile 组合；user 是品牌身份，不是后台登录账号。" actions={<BrandScopeSelect />} /><section className="data-surface"><div className="table-toolbar"><Input prefix={<IconSearch />} value={keyword} onChange={setKeyword} showClear placeholder="搜索 user / openid / unionid / 手机号" /></div>{rows.length ? <Table rowKey="id" columns={columns} dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 1190 }} /> : <EmptyBlock title="没有匹配的品牌用户" description="调整搜索或品牌范围。" />}</section></div>;
 }
@@ -129,7 +145,7 @@ function BrandMemberDetail({ id }: { id: string }) {
   if (!user) return <div className="page"><EmptyBlock title="品牌用户不存在" action={() => navigate("brand-members")} /></div>;
   const profile = profileFor(state.userProfiles, user.id);
   const intents = state.purchaseIntents.filter((item) => item.user_id === user.id);
-  return <DetailWorkspace eyebrow="会员与品牌运营 / user + user_profile" title={`${brandLabels[user.brand]} · ${user.id}`} subtitle={phone(readBrandPhone(user, state.userProfiles).country, readBrandPhone(user, state.userProfiles).number)} backRoute="brand-members" tags={<><BrandTag brand={user.brand} />{user.customer_id === null && <Tag color="amber" size="small">未关联 customer</Tag>}{!profile && <Tag color="amber" size="small">user_profile 缺失</Tag>}</>} actions={<BrandScopeSelect />} tabs={<Tabs className="record-tabs">
+  return <DetailWorkspace eyebrow="会员与品牌运营 / user + user_profile" title={<DataValue value={`${brandLabels[user.brand]} · ${user.id}`} />} subtitle={phone(readBrandPhone(user, state.userProfiles).country, readBrandPhone(user, state.userProfiles).number)} backRoute="brand-members" tags={<><BrandTag brand={user.brand} />{user.customer_id === null && <Tag color="amber" size="small">未关联 customer</Tag>}{!profile && <Tag color="amber" size="small">user_profile 缺失</Tag>}</>} actions={<BrandScopeSelect />} tabs={<Tabs className="record-tabs">
     <TabPane tab="品牌用户身份" itemKey="user"><section className="data-panel"><PageHeader title="user" description="保留原始品牌编码、openid、unionid 与 customer_id 空值。" /><DataList rows={[["user.id", user.id], ["user.brand", brandLabels[user.brand]], ["user.customer_id", user.customer_id ? <a href={`#member-customers/${user.customer_id}`}>{user.customer_id}</a> : raw(null)], ["user.openid", raw(user.openid)], ["user.unionid", raw(user.unionid)], ["国家码 + 手机号", phone(readBrandPhone(user, state.userProfiles).country, readBrandPhone(user, state.userProfiles).number)]]} /></section></TabPane>
     <TabPane tab="品牌用户资料" itemKey="profile">{profile ? <section className="data-panel"><PageHeader title="user_profile" description="profile.has_watch 与 accepts_marketing 按原数字枚举展示，不转换为布尔值。" actions={<Select aria-label="user_profile.has_watch" value={profile.has_watch === null ? "NULL" : String(profile.has_watch)} onChange={(value) => updateUserProfileHasWatch(profile.id, value === "NULL" ? null : Number(value) as 0 | 1)} optionList={profileWatchOptions} />} /><DataList rows={[["user_profile.id", profile.id], ["user_profile.user_id", profile.user_id], ["has_watch", profileHasWatch(profile.has_watch)], ["accepts_marketing", `${profile.accepts_marketing} · ${profile.accepts_marketing === 1 ? "是" : "否"}`], ["region（profile 映射）", raw(profile.region)], ["areas_of_interest", raw(profile.areas_of_interest)], ["favorite_series", dictionary(profile.favorite_series)], ["retailer", dictionary(profile.retailer)]]} /></section> : <EmptyBlock title="user_profile 缺失" description="保持缺失状态；原型不会自动补建资料。" />}</TabPane>
     <TabPane tab="购买意向" itemKey="intents"><IntentLinks rows={intents} /></TabPane>
@@ -146,20 +162,33 @@ function PurchaseIntentList() {
   const { currentUser } = useCrm();
   const [keyword, setKeyword] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
-  const rows = state.purchaseIntents.filter((item) => (state.brandScope === "ALL" || item.brand === state.brandScope) && (!keyword || `${item.id} ${item.name} ${readIntentPhone(item).number} ${item.email}`.toLowerCase().includes(keyword.toLowerCase())));
+  const rows = state.purchaseIntents.filter((item) => {
+    const user = userFor(state.brandUsers, item.user_id);
+    return (state.brandScope === "ALL" || item.brand === state.brandScope) &&
+      matchesSearch(
+        keyword,
+        item,
+        user,
+        user ? profileFor(state.userProfiles, user.id) : undefined,
+        user?.customer_id
+          ? state.customers.find((customer) => customer.id === user.customer_id)
+          : undefined,
+        readIntentPhone(item),
+      );
+  });
   const columns = [
     { title: "购买意向", dataIndex: "name", width: 250, render: (value: string | null, item: SowindPurchaseIntent) => <TableEntity name={value || item.id} detail={item.id} route={`purchase-intents/${item.id}`} /> },
-    { title: "brand", dataIndex: "brand", width: 90, render: (value: SowindBrandCode) => <BrandTag brand={value} /> },
-    { title: "user_id", dataIndex: "user_id", width: 180, render: (value: string | null) => value ? <a href={`#brand-members/${value}`}>{value}</a> : <Tag color="amber" size="small">未关联（NULL）</Tag> },
+    { title: "品牌", dataIndex: "brand", width: 90, render: (value: SowindBrandCode) => <BrandTag brand={value} /> },
+    { title: "会员 ID", dataIndex: "user_id", width: 180, render: (value: string | null) => value ? <a href={`#brand-members/${value}`}>{value}</a> : <Tag color="amber" size="small">未关联</Tag> },
     { title: "国家码 + 手机号", width: 175, render: (_: unknown, item: SowindPurchaseIntent) => phone(readIntentPhone(item).country, readIntentPhone(item).number) },
-    { title: "has_watch", dataIndex: "has_watch", width: 125, render: intentChoice },
-    { title: "accepts_marketing", dataIndex: "accepts_marketing", width: 155, render: intentChoice },
+    { title: "关注腕表", dataIndex: "has_watch", width: 125, render: intentChoice },
+    { title: "接受营销", dataIndex: "accepts_marketing", width: 155, render: intentChoice },
     { title: "手机号匹配", width: 230, render: (_: unknown, item: SowindPurchaseIntent) => describeSowindPhoneMatch(state.brandUsers, item, state.userProfiles).label },
     { title: "HQ 同步", width: 145, render: (_: unknown, item: SowindPurchaseIntent) => <HqSync value={item.hq_sync_status} error={item.error} /> },
   ];
   const noUser = rows.filter((item) => item.user_id === null).length;
   return <div className="page member-workspace"><PageHeader title="品牌购买意向" description="user_purchase_intent 保留独立联系资料，可不关联 user；不会创建 Sales Lead 或 Deal。" actions={<><BrandScopeSelect />{currentUser.role === "HQ_ADMIN" && <Button theme="solid" onClick={() => setCreateOpen(true)}>新建购买意向</Button>}</>} />
-    <div className="metric-strip"><div><span>user_purchase_intent</span><strong>{rows.length}</strong></div><div><span>未关联 user</span><strong>{noUser}</strong></div><div><span>多候选待处理</span><strong>{rows.filter((item) => describeSowindPhoneMatch(state.brandUsers, item, state.userProfiles).code === "AMBIGUOUS").length}</strong></div><div><span>HQ 未同步</span><strong>{rows.filter((item) => item.hq_sync_status === 0).length}</strong></div></div>
+    <div className="metric-strip"><div><span>购买意向总数</span><strong>{rows.length}</strong></div><div><span>未关联会员</span><strong>{noUser}</strong></div><div><span>多候选待处理</span><strong>{rows.filter((item) => describeSowindPhoneMatch(state.brandUsers, item, state.userProfiles).code === "AMBIGUOUS").length}</strong></div><div><span>总部未同步</span><strong>{rows.filter((item) => item.hq_sync_status === 0).length}</strong></div></div>
     <section className="data-surface"><div className="table-toolbar"><Input prefix={<IconSearch />} value={keyword} onChange={setKeyword} showClear placeholder="搜索意向 ID、姓名、电话或 Email" /></div>{rows.length ? <Table rowKey="id" columns={columns} dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 1350 }} /> : <EmptyBlock title="没有匹配的购买意向" description="调整搜索或品牌范围。" />}</section>
     <CreatePurchaseIntentModal key={`${state.brandScope}:${createOpen}`} visible={createOpen} onClose={() => setCreateOpen(false)} onCreated={() => { setKeyword(""); setCreateOpen(false); }} />
   </div>;
@@ -193,8 +222,8 @@ function CreatePurchaseIntentModal({ visible, onClose, onCreated }: { visible: b
       <label>Email<Input aria-label="购买意向 Email" maxLength={255} value={form.email ?? ""} onChange={(value) => text("email", value)} /></label>
       <label>产品 SKU<Input aria-label="购买意向产品 SKU" maxLength={100} value={form.product_sku ?? ""} onChange={(value) => text("product_sku", value)} /></label>
       <label>产品型号<Input aria-label="购买意向产品型号" maxLength={100} value={form.model ?? ""} onChange={(value) => text("model", value)} /></label>
-      <label>has_watch<Select aria-label="新建意向 has_watch" value={String(form.has_watch)} onChange={(value) => setForm((current) => ({ ...current, has_watch: Number(value) as 0 | 1 | 2 }))} optionList={choices} /></label>
-      <label>accepts_marketing<Select aria-label="新建意向 accepts_marketing" value={String(form.accepts_marketing)} onChange={(value) => setForm((current) => ({ ...current, accepts_marketing: Number(value) as 0 | 1 | 2 }))} optionList={choices} /></label>
+      <label>是否关注腕表<Select aria-label="新建意向是否关注腕表" value={String(form.has_watch)} onChange={(value) => setForm((current) => ({ ...current, has_watch: Number(value) as 0 | 1 | 2 }))} optionList={choices} /></label>
+      <label>是否接受营销<Select aria-label="新建意向是否接受营销" value={String(form.accepts_marketing)} onChange={(value) => setForm((current) => ({ ...current, accepts_marketing: Number(value) as 0 | 1 | 2 }))} optionList={choices} /></label>
       <label>个人数据处理同意<Select aria-label="新建意向 personal_data_consent" value={String(form.personal_data_consent)} onChange={(value) => setForm((current) => ({ ...current, personal_data_consent: Number(value) as 0 | 1 }))} optionList={[{ value: "0", label: "0 · 否" }, { value: "1", label: "1 · 是" }]} /></label>
       <label>region 原始编码<Input aria-label="新建意向 region" maxLength={10} value={form.region ?? ""} onChange={(value) => text("region", value)} /></label>
     </div>
@@ -208,7 +237,7 @@ function PurchaseIntentDetail({ id }: { id: string }) {
   const user = userFor(state.brandUsers, intent.user_id);
   const customer = user?.customer_id ? state.customers.find((item) => item.id === user.customer_id) : undefined;
   const matching = describeSowindPhoneMatch(state.brandUsers, intent, state.userProfiles);
-  return <DetailWorkspace eyebrow="会员与品牌运营 / user_purchase_intent" title={intent.name || intent.id} subtitle={`${intent.id} · ${phone(readIntentPhone(intent).country, readIntentPhone(intent).number)}`} backRoute="purchase-intents" tags={<><BrandTag brand={intent.brand} />{!user && <Tag color="amber" size="small">未关联 user</Tag>}</>} actions={<Select aria-label="user_purchase_intent.has_watch" value={intent.has_watch === null ? "NULL" : String(intent.has_watch)} onChange={(value) => updatePurchaseIntentHasWatch(intent.id, value === "NULL" ? null : Number(value) as 0 | 1 | 2)} optionList={intent.has_watch === null ? intentWatchOptions : intentWatchOptions.filter((option) => option.value !== "NULL")} />} tabs={<Tabs className="record-tabs">
-    <TabPane tab="购买意向资料" itemKey="data"><section className="data-panel"><PageHeader title="user_purchase_intent" description="姓名、电话、Email 与选择项是意向快照；即使关联 user 也不从会员资料实时覆盖。" /><DataList rows={[["id", intent.id], ["brand", brandLabels[intent.brand]], ["user_id", intent.user_id ? <a href={`#brand-members/${intent.user_id}`}>{intent.user_id}</a> : raw(null)], ["name", raw(intent.name)], ["country_code", raw(intent.country_code)], ["phone", raw(intent.phone)], ["email", raw(intent.email)], ["has_watch", intentChoice(intent.has_watch)], ["accepts_marketing", intentChoice(intent.accepts_marketing)], ["region（intent 映射）", raw(intent.region)], ["areas_of_interest", raw(intent.areas_of_interest)], ["favorite_series", dictionary(intent.favorite_series)], ["retailer", dictionary(intent.retailer)], ["hq_ref", raw(intent.hq_ref === null ? null : typeof intent.hq_ref === "string" ? intent.hq_ref : JSON.stringify(intent.hq_ref))], ["hq_sync_status", `${intent.hq_sync_status} · ${intent.hq_sync_status === 1 ? "成功" : "未同步"}`], ["error", raw(intent.error)]]} /></section></TabPane>
-  </Tabs>} sidebar={<><SideSection title="关联关系"><DataList rows={[["品牌 user", user ? <a href={`#brand-members/${user.id}`}>{user.id}</a> : "未关联（NULL）"], ["集团 customer", customer ? <a href={`#member-customers/${customer.id}`}>{customer.id}</a> : "未关联"], ["手机号匹配", matching.label]]} /></SideSection><SideSection title="SQL 快照"><DataList rows={[["first_name", raw(intent.first_name ?? null)], ["last_name", raw(intent.last_name ?? null)], ["tel", raw(readIntentPhone(intent).number)], ["tel_country_code", raw(readIntentPhone(intent).country)], ["product_sku", raw(intent.product_sku ?? null)], ["model", raw(intent.model ?? null)], ["数据处理同意", raw(intent.personal_data_consent ?? null)], ["source", raw(intent.source ?? null)], ["created_at", raw(intent.created_at ?? null)]]} /></SideSection><SideSection title="待核对规则"><p>原型后台创建会尝试“同品牌 + 国家码 + 手机号”匹配。SQL 注释“管理员创建时为空”与该业务规则的差异仍需后端确认；没有调用后端、自动建 user 或合并 customer。</p></SideSection><SideSection title="资料独立"><p>修改此处 has_watch 只更新购买意向，不覆盖 user_profile；两个 region 也分别原样展示。</p></SideSection></>} />;
+  return <DetailWorkspace eyebrow="会员与品牌运营 / 购买意向" title={<DataValue value={intent.name || intent.id} />} subtitle={`${intent.id} · ${phone(readIntentPhone(intent).country, readIntentPhone(intent).number)}`} backRoute="purchase-intents" tags={<><BrandTag brand={intent.brand} />{!user && <Tag color="amber" size="small">未关联会员</Tag>}</>} actions={<Select aria-label="购买意向是否关注腕表" value={intent.has_watch === null ? "NULL" : String(intent.has_watch)} onChange={(value) => updatePurchaseIntentHasWatch(intent.id, value === "NULL" ? null : Number(value) as 0 | 1 | 2)} optionList={intent.has_watch === null ? intentWatchOptions : intentWatchOptions.filter((option) => option.value !== "NULL")} />} tabs={<Tabs className="record-tabs">
+    <TabPane tab="购买意向资料" itemKey="data"><section className="data-panel"><PageHeader title="购买意向资料" /><DataList rows={[["意向 ID", intent.id], ["品牌", brandLabels[intent.brand]], ["会员 ID", intent.user_id ? <a href={`#brand-members/${intent.user_id}`}>{intent.user_id}</a> : raw(null)], ["姓名", raw(intent.name)], ["国家码", raw(intent.country_code)], ["电话", raw(intent.phone)], ["邮箱", raw(intent.email)], ["是否关注腕表", intentChoice(intent.has_watch)], ["是否接受营销", intentChoice(intent.accepts_marketing)], ["国家/地区", raw(intent.region)], ["兴趣领域", raw(intent.areas_of_interest)], ["偏好系列", dictionary(intent.favorite_series)], ["零售商", dictionary(intent.retailer)], ["总部引用", raw(intent.hq_ref === null ? null : typeof intent.hq_ref === "string" ? intent.hq_ref : JSON.stringify(intent.hq_ref))], ["总部同步状态", `${intent.hq_sync_status} · ${intent.hq_sync_status === 1 ? "成功" : "未同步"}`], ["同步错误", raw(intent.error)]]} /></section></TabPane>
+  </Tabs>} sidebar={<><SideSection title="关联关系"><DataList rows={[["品牌 user", user ? <a href={`#brand-members/${user.id}`}>{user.id}</a> : "未关联（NULL）"], ["集团 customer", customer ? <a href={`#member-customers/${customer.id}`}>{customer.id}</a> : "未关联"], ["手机号匹配", matching.label]]} /></SideSection><SideSection title="SQL 快照"><DataList rows={[["first_name", raw(intent.first_name ?? null)], ["last_name", raw(intent.last_name ?? null)], ["tel", raw(readIntentPhone(intent).number)], ["tel_country_code", raw(readIntentPhone(intent).country)], ["product_sku", raw(intent.product_sku ?? null)], ["model", raw(intent.model ?? null)], ["数据处理同意", raw(intent.personal_data_consent ?? null)], ["source", raw(intent.source ?? null)], ["创建时间", intent.created_at ? dateTime(intent.created_at) : raw(null)]]} /></SideSection><SideSection title="待核对规则"><p>原型后台创建会尝试“同品牌 + 国家码 + 手机号”匹配。SQL 注释“管理员创建时为空”与该业务规则的差异仍需后端确认；没有调用后端、自动建 user 或合并 customer。</p></SideSection><SideSection title="资料独立"><p>修改此处 has_watch 只更新购买意向，不覆盖 user_profile；两个 region 也分别原样展示。</p></SideSection></>} />;
 }

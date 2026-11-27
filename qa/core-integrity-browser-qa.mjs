@@ -11,7 +11,7 @@ await mkdir(root, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await context.newPage(); page.setDefaultTimeout(12_000);
-const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v1", "kivisense-marketing-prototype-v1"];
+const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v2", "kivisense-marketing-prototype-v1"];
 const results = [], evidence = [], errors = [], requests = [];
 let checkpoint = "startup";
 page.on("pageerror", (error) => errors.push({ checkpoint, error: error.message }));
@@ -22,7 +22,7 @@ const raw = () => page.evaluate((keys) => keys.map((key) => localStorage.getItem
 const read = async () => (await raw()).map((value) => JSON.parse(value));
 async function restore(values) { await page.evaluate(({ keys, values }) => keys.forEach((key, i) => localStorage.setItem(key, values[i])), { keys, values }); await page.reload({ waitUntil: "networkidle" }); }
 async function route(path, heading) { await page.goto(`${base}/#${path}`, { waitUntil: "networkidle" }); if (heading) await page.getByRole("heading", { name: heading, exact: true }).first().waitFor(); }
-async function select(locator, label) { await locator.click(); await page.locator(".semi-select-option:visible").filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click(); }
+async function select(locator, label) { await locator.click(); await page.locator("[data-slot=select-item]:visible").filter({ hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click(); }
 async function shot(name) {
   await page.waitForTimeout(250);
   const layout = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth }));
@@ -31,10 +31,10 @@ async function shot(name) {
   await page.screenshot({ path: resolve(root, file), fullPage: false }); evidence.push({ name, file, url: page.url(), layout });
 }
 function pass(name) { results.push({ name, status: "PASS" }); checkpoint = name; process.stdout.write(`PASS ${name}\n`); }
-async function confirm() { await page.locator(".semi-modal:visible").last().getByRole("button", { name: "confirm", exact: true }).click(); }
+async function confirm() { await page.locator(".crm-modal-surface:visible").last().getByRole("button", { name: "confirm", exact: true }).click(); }
 async function createIntent(name, phone, country = "+86") {
   await route("purchase-intents", "品牌购买意向"); await page.getByRole("button", { name: "新建购买意向", exact: true }).click();
-  const modal = page.locator(".semi-modal:visible");
+  const modal = page.locator(".crm-modal-surface:visible");
   await modal.getByLabel("购买意向名字", { exact: true }).fill(name);
   await modal.getByLabel("购买意向电话号码", { exact: true }).fill(phone);
   await modal.getByLabel("购买意向国家码", { exact: true }).fill(country);
@@ -44,23 +44,23 @@ async function createIntent(name, phone, country = "+86") {
   const row = (await read())[1].purchaseIntents.find((row) => row.first_name === name);
   assert.ok(row, `${name}: new intent must persist`);
   await route(`purchase-intents/${row.id}`, name); await shot(`${name}-detail`);
-  await page.locator(".detail-actions .semi-select").click();
-  assert.equal(await page.locator(".semi-select-option:visible").filter({ hasText: "NULL" }).count(), 0, "new SQL intent cannot select NULL has_watch");
+  await page.locator(".detail-actions .crm-select").click();
+  assert.equal(await page.locator("[data-slot=select-item]:visible").filter({ hasText: "NULL" }).count(), 0, "new SQL intent cannot select NULL has_watch");
   await page.keyboard.press("Escape");
-  await page.locator(".semi-select-option:visible").first().waitFor({ state: "hidden" }); return row;
+  await page.locator("[data-slot=select-item]:visible").first().waitFor({ state: "hidden" }); return row;
 }
 try {
   await route("dashboard", "业务总览"); await page.waitForFunction((keys) => keys.every((key) => localStorage.getItem(key)), keys);
   const baseline = await raw(), [sales, members] = await read();
   checkpoint = "Lead Convert lifecycle";
   await route("leads", "Leads"); await page.getByRole("button", { name: /Create Lead/ }).click();
-  const sheet = page.locator(".semi-sidesheet:visible"); await sheet.getByLabel("Lead Name", { exact: true }).fill("Core Integrity Lead"); await shot("lead-create-form");
+  const sheet = page.locator(".crm-sheet:visible"); await sheet.getByLabel("线索描述", { exact: true }).fill("Core Integrity Lead"); await shot("lead-create-form");
   await sheet.getByRole("button", { name: /Create Lead/ }).click(); await page.getByRole("heading", { name: "Core Integrity Lead", exact: true }).waitFor();
   const lead = (await read())[0].leads.find((row) => row.name === "Core Integrity Lead");
   assert.equal(await page.getByRole("button", { name: "Convert to Deal", exact: true }).isDisabled(), true);
-  const status = page.locator(".detail-actions .semi-select").nth(1); await status.click();
-  assert.equal(await page.locator(".semi-select-option:visible").filter({ hasText: "已转换" }).count(), 0);
-  await page.locator(".semi-select-option:visible").filter({ hasText: /^已确认$/ }).click(); await shot("lead-qualified");
+  const status = page.locator(".detail-actions .crm-select").nth(1); await status.click();
+  assert.equal(await page.locator("[data-slot=select-item]:visible").filter({ hasText: "已转换" }).count(), 0);
+  await page.locator("[data-slot=select-item]:visible").filter({ hasText: /^已确认$/ }).click(); await shot("lead-qualified");
   const before = (await read())[0].deals.length;
   await page.getByRole("button", { name: "Convert to Deal", exact: true }).click(); await confirm();
   await page.getByRole("heading", { name: "Core Integrity Lead Deal", exact: true }).waitFor(); await shot("lead-converted-deal");
@@ -71,16 +71,16 @@ try {
   await page.reload({ waitUntil: "networkidle" }); assert.equal((await read())[0].deals.length, before + 1); await shot("lead-repeat-blocked"); pass("Sales Qualified → Convert → persisted exact links; repeat UI blocked and count unchanged");
 
   checkpoint = "Owner constraints";
-  await route(`leads/${lead.id}`, "Core Integrity Lead"); await page.locator(".detail-actions .semi-select").first().click();
+  await route(`leads/${lead.id}`, "Core Integrity Lead"); await page.locator(".detail-actions .crm-select").first().click();
   const expectedOwners = sales.users.filter((row) => row.distributorId === lead.distributorId && row.role !== "VIEWER").map((row) => row.name);
-  const detailOwners = await page.locator(".semi-select-option:visible").allTextContents();
+  const detailOwners = await page.locator("[data-slot=select-item]:visible").allTextContents();
   assert.deepEqual(detailOwners.sort(), expectedOwners.sort()); await shot("lead-detail-owner-scope"); await page.keyboard.press("Escape");
   await route("leads", "Leads"); await page.getByPlaceholder("Search Lead, Organization, Contact").fill("Core Integrity Lead");
-  await page.locator(".semi-table-tbody .semi-table-row").first().locator(".semi-select").last().click();
-  assert.deepEqual((await page.locator(".semi-select-option:visible").allTextContents()).sort(), expectedOwners.sort()); await page.keyboard.press("Escape");
+  await page.locator(".crm-table tbody tr").first().locator(".crm-select").last().click();
+  assert.deepEqual((await page.locator("[data-slot=select-item]:visible").allTextContents()).sort(), expectedOwners.sort()); await page.keyboard.press("Escape");
   await route("tasks", "Tasks"); const task = (await read())[0].tasks.find((row) => row.status === "OPEN");
-  const taskRow = page.locator(".semi-table-tbody .semi-table-row").filter({ hasText: task.title }).first(); await taskRow.locator(".semi-select").click();
-  assert.deepEqual((await page.locator(".semi-select-option:visible").allTextContents()).sort(), sales.users.filter((row) => row.distributorId === task.distributorId && row.role !== "VIEWER").map((row) => row.name).sort()); await shot("task-owner-scope"); await page.keyboard.press("Escape"); pass("Lead List/Detail and Task owner options use each record distributor");
+  const taskRow = page.locator(".crm-table tbody tr").filter({ hasText: task.title }).first(); await taskRow.locator(".crm-select").click();
+  assert.deepEqual((await page.locator("[data-slot=select-item]:visible").allTextContents()).sort(), sales.users.filter((row) => row.distributorId === task.distributorId && row.role !== "VIEWER").map((row) => row.name).sort()); await shot("task-owner-scope"); await page.keyboard.press("Escape"); pass("Lead List/Detail and Task owner options use each record distributor");
 
   checkpoint = "Deal terminal stage";
   await route(`deals/${deal.id}`, "Core Integrity Lead Deal"); await page.getByRole("button", { name: "Mark Won", exact: true }).click();
@@ -100,11 +100,11 @@ try {
   const beforeLegacy = await raw(), legacy = JSON.parse(beforeLegacy[1]).purchaseIntents.find((row) => row.has_watch === null);
   assert.ok(legacy, "historical NULL fixture exists");
   await route(`purchase-intents/${legacy.id}`, legacy.name); assert.equal((await raw())[1], beforeLegacy[1]);
-  const legacyWatch = page.locator(".detail-actions .semi-select");
+  const legacyWatch = page.locator(".detail-actions .crm-select");
   await legacyWatch.click();
-  const nullOption = page.locator(".semi-select-option:visible").filter({ hasText: "NULL" });
+  const nullOption = page.locator("[data-slot=select-item]:visible").filter({ hasText: "NULL" });
   if (await nullOption.count()) assert.equal(await nullOption.getAttribute("aria-disabled"), "true");
-  await page.locator(".semi-select-option:visible").filter({ hasText: /^0 · 未选择$/ }).click();
+  await page.locator("[data-slot=select-item]:visible").filter({ hasText: /^0 · 未选择$/ }).click();
   await page.waitForFunction(({ key, id }) => JSON.parse(localStorage.getItem(key)).purchaseIntents.find((row) => row.id === id)?.has_watch === 0, { key: keys[1], id: legacy.id });
   assert.equal((await read())[1].purchaseIntents.find((row) => row.id === legacy.id).has_watch, 0);
   assert.equal((await raw())[0], beforeLegacy[0]); assert.equal((await raw())[2], beforeLegacy[2]); await shot("legacy-intent-null-explicit-valid-edit");
@@ -122,7 +122,7 @@ try {
   const own = (await read())[0].leads.find((row) => row.distributorId === distributor.distributorId && row.status !== "CONVERTED"); await route(`leads/${own.id}`, own.name); assert.equal(await page.getByRole("button", { name: "Convert to Deal", exact: true }).isDisabled(), own.status !== "QUALIFIED");
   const viewerFixture = await raw(), viewerSales = JSON.parse(viewerFixture[0]); viewerSales.users.push({ ...distributor, id: "qa-viewer", name: "QA Viewer", role: "VIEWER", title: "QA read-only fixture" }); viewerSales.currentUserId = "qa-viewer"; viewerFixture[0] = JSON.stringify(viewerSales); await restore(viewerFixture);
   await route("settings", "Prototype Settings"); assert.equal(await page.getByRole("button", { name: /^Reset .* Demo Data$/ }).count(), 0);
-  await route(`leads/${own.id}`, own.name); assert.equal(await page.getByRole("button", { name: "Convert to Deal", exact: true }).isDisabled(), true); assert.equal(await page.locator(".detail-actions .semi-select").first().getAttribute("aria-disabled"), "true");
+  await route(`leads/${own.id}`, own.name); assert.equal(await page.getByRole("button", { name: "Convert to Deal", exact: true }).isDisabled(), true); assert.equal(await page.locator(".detail-actions .crm-select").first().getAttribute("aria-disabled"), "true");
   await route("tasks", "Tasks"); assert.equal(await page.getByRole("button", { name: "Create Task", exact: true }).count(), 0); await shot("viewer-readonly-tasks"); pass("Admin confirmation, Distributor reset hidden/cross-scope denied, isolated Viewer fixture read-only");
 
   checkpoint = "Storage corruption recovery";

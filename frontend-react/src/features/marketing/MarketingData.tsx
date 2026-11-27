@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Button, Input, Select, SideSheet, Table } from "@douyinfe/semi-ui";
-import { IconSearch } from "@douyinfe/semi-icons";
+import { Button, Input, Select, SideSheet, Table } from "@/components/crm/ui";
+import { Search as IconSearch } from "lucide-react";
 import { DataList, EmptyBlock } from "@/components/CrmUi";
 import { useMarketing } from "@/stores/marketing-store";
 import { useMemberOperations, brandLabels } from "@/stores/member-operations-store";
@@ -9,6 +9,7 @@ import type { MarketingActivity, MarketingAward, MarketingBooking, MarketingPart
 import { parseCreatedAt, shanghaiDate } from "@/features/dashboard/dashboard-model";
 import { bookingStatus, chances, marketingPermissions, needsReservation, participantChannel, participantDisplayName, participantIdentity, participantIdentityReview, participationIssue, prizeTypeLabels, redemptionLabels, slotFor } from "./marketing-model";
 import { DefinitionGrid, displayDate, displayAwardStatus as awardFulfillmentLabel, displayBookingLabels as bookingLabels, displayChannelLabels, marketingBusinessCopy, Panel, prizeReceivingLabel } from "./MarketingUi";
+import { matchesSearch } from "@/utils/format";
 
 export const channelLabels = displayChannelLabels;
 export function maskedPhone(value?: string | null) { if (!value) return "—"; const digits = value.replace(/\s/g, ""); return digits.length > 7 ? `${digits.slice(0, 3)}****${digits.slice(-4)}` : "****"; }
@@ -31,10 +32,10 @@ export function ParticipantTable({ activity, dataState }: { activity: MarketingA
   const { state: stored } = useMarketing(), { state: members } = useMemberOperations(), { currentUser } = useCrm(), filters = useDataFilters();
   const state = dataState ?? stored;
   const [selectedId, setSelectedId] = useState("");
-  const rows = state.participations.filter((row) => row.activityId === activity.id && `${participantDisplayName(row, members)} ${row.id} ${row.identities.map((ref) => ref.userId).join(" ")}`.toLowerCase().includes(filters.search.toLowerCase()) && (filters.status === "ALL" || participationStatus(state, row, Date.now()) === filters.status) && dateMatches(row.registeredAt, filters.date));
+  const rows = state.participations.filter((row) => row.activityId === activity.id && matchesSearch(filters.search, row, participantDisplayName(row, members), participantIdentity(row, members), state.bookings.filter((item) => item.participationId === row.id), state.awards.filter((item) => item.participationId === row.id)) && (filters.status === "ALL" || participationStatus(state, row, Date.now()) === filters.status) && dateMatches(row.registeredAt, filters.date));
   const selected = rows.find((row) => row.id === selectedId), identity = selected && participantIdentity(selected, members), fullIdentity = marketingPermissions(currentUser).manage;
   return <><div className="table-toolbar">
-    <Input prefix={<IconSearch />} aria-label="搜索参与用户" placeholder="搜索参与用户" value={filters.search} onChange={filters.setSearch} showClear />
+    <Input prefix={<IconSearch />} aria-label="搜索参与用户" placeholder="搜索全部参与字段" value={filters.search} onChange={filters.setSearch} showClear />
     <Select aria-label="参与状态" value={filters.status} onChange={value => filters.setStatus(String(value))} optionList={[{ value: "ALL", label: "全部状态" }, ...Object.entries(participantLabels).map(([value, label]) => ({ value, label }))]} />
     <Input aria-label="参与创建日期" type="date" value={filters.date} onChange={filters.setDate} />
   </div>
@@ -56,9 +57,9 @@ export function BookingData({ activity, scope, participationId, awardId, dataSta
   const { state: stored } = useMarketing(), { state: members } = useMemberOperations(), filters = useDataFilters(); const [kind, setKind] = useState("ALL");
   const state = dataState ?? stored;
   const selectedKind = scope ?? kind;
-  const rows = state.bookings.filter((row) => row.activityId === activity.id && (!participationId || row.participationId === participationId) && (!awardId || row.awardId === awardId) && (selectedKind === "ALL" || row.kind === selectedKind) && (filters.status === "ALL" || bookingStatus(row, slotFor(state, row), Date.now()) === filters.status) && dateMatches(row.createdAt, filters.date) && (() => { const participant = state.participations.find((item) => item.id === row.participationId); return !filters.search || Boolean(participant && `${participantDisplayName(participant, members)} ${participant.id} ${participant.identities.map((ref) => ref.userId).join(" ")}`.toLowerCase().includes(filters.search.toLowerCase())); })());
+  const rows = state.bookings.filter((row) => row.activityId === activity.id && (!participationId || row.participationId === participationId) && (!awardId || row.awardId === awardId) && (selectedKind === "ALL" || row.kind === selectedKind) && (filters.status === "ALL" || bookingStatus(row, slotFor(state, row), Date.now()) === filters.status) && dateMatches(row.createdAt, filters.date) && (() => { const participant = state.participations.find((item) => item.id === row.participationId); return matchesSearch(filters.search, row, slotFor(state, row), participant, participant ? participantIdentity(participant, members) : undefined, state.awards.find((item) => item.id === row.awardId)); })());
   return <><div className="table-toolbar">
-    <Input prefix={<IconSearch />} aria-label="搜索预约用户" placeholder="搜索预约用户" value={filters.search} onChange={filters.setSearch} showClear />
+    <Input prefix={<IconSearch />} aria-label="搜索预约用户" placeholder="搜索全部预约字段" value={filters.search} onChange={filters.setSearch} showClear />
     {!scope && <Select aria-label="预约类型" value={kind} onChange={value => setKind(String(value))} optionList={[{ value: "ALL", label: "全部预约类型" }, { value: "ACTIVITY", label: "活动预约" }, { value: "PRIZE", label: "领奖预约" }]} />}
     <Select aria-label="预约状态" value={filters.status} onChange={value => filters.setStatus(String(value))} optionList={[{ value: "ALL", label: "全部状态" }, ...Object.entries(bookingLabels).map(([value, label]) => ({ value, label }))]} />
     <Input aria-label="预约创建日期" type="date" value={filters.date} onChange={filters.setDate} />

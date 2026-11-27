@@ -60,9 +60,15 @@ describe("Dashboard temporal and metric contracts", () => {
   it("uses Asia/Shanghai natural days, calendar month and calendar quarter", () => {
     expect(shanghaiDate(Date.parse("2026-09-16T16:00:00Z"))).toBe("2026-09-17");
     expect(resolveRange("today", now).range!.start).toBe(Date.parse("2026-09-16T16:00:00Z"));
+    expect(resolveRange("yesterday", now).range).toMatchObject({ start: dayStart("2026-09-16"), end: dayStart("2026-09-17") });
+    expect(resolveRange("week", now).range!.start).toBe(dayStart("2026-09-13"));
+    expect(resolveRange("lastWeek", now).range).toMatchObject({ start: dayStart("2026-09-06"), end: dayStart("2026-09-13") });
     expect(resolveRange("7", now).range!.start).toBe(dayStart("2026-09-11"));
+    expect(resolveRange("28", now).range!.start).toBe(dayStart("2026-08-21"));
     expect(resolveRange("30", now).range!.start).toBe(dayStart("2026-08-19"));
     expect(resolveRange("month", now).range!.start).toBe(dayStart("2026-09-01"));
+    expect(resolveRange("lastMonth", now).range).toMatchObject({ start: dayStart("2026-08-01"), end: dayStart("2026-09-01") });
+    expect(resolveRange("90", now).range!.start).toBe(dayStart("2026-06-20"));
     expect(resolveRange("quarter", now).range!.start).toBe(dayStart("2026-07-01"));
     expect(parseCreatedAt("2026-09-17 00:00:00")).toBe(dayStart("2026-09-17"));
     expect(Number.isNaN(parseCreatedAt("2026-02-30 00:00:00"))).toBe(true);

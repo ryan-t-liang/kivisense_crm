@@ -15,7 +15,7 @@ await mkdir(evidenceRoot, { recursive: true }); await mkdir(issueRoot, { recursi
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Los_Angeles" });
 const page = await context.newPage(); page.setDefaultTimeout(15_000);
-const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v1", "kivisense-marketing-prototype-v1"];
+const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v2", "kivisense-marketing-prototype-v1"];
 const titles = [
   "新增活动规则保存", "编辑活动规则", "详情展示规则", "用户预览展示规则", "复制保留规则", "旧活动缺规则兼容", "规则文案不修改抽奖限制",
   "预约参与正常创建ACT预约", "直接参与不要求Booking", "直接参与创建稳定Participation", "直接参与不配置ACT场次", "预约参与发布检查有效场次",
@@ -50,17 +50,17 @@ async function route(path, heading) {
 async function step(name) { await editor().locator(".marketing-editor-nav").getByText(name, { exact: true }).click(); }
 async function select(label, value) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
-  await page.locator(".semi-select-option:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click();
+  await page.locator("[data-slot=select-item]:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click();
   // Scenario selection can change the hash route and remount its form. Wait for
   // the selected visible value before addressing a control on the next page.
   await page.getByRole("combobox", { name: label, exact: true }).getByText(value, { exact: true }).waitFor();
-  if (label === "身份演示场景") await page.waitForTimeout(150); // Hash-change remount + Semi dropdown close transition.
+  if (label === "身份演示场景") await page.waitForTimeout(150); // Hash-change remount + dropdown close transition.
 }
 async function fill(values) { for (const [label, value] of Object.entries(values)) await page.getByLabel(label, { exact: true }).fill(value); }
 async function modalSave(name) {
-  const modal = page.locator(".semi-modal:visible").last(), target = await modal.elementHandle();
+  const modal = page.locator(".crm-modal-surface:visible").last(), target = await modal.elementHandle();
   assert.ok(target, `Expected visible modal for ${name}`);
-  // Semi Modal keeps aria-label="confirm" even when okText is Chinese.
+  // The legacy confirmation contract keeps aria-label="confirm" even when okText is Chinese.
   const action = name === "confirm" ? modal.getByRole("button", { name, exact: true }) : modal.getByRole("button").filter({ hasText: new RegExp(`^${name}$`) });
   await action.click();
   // Pin the actual child modal: a live :visible.last() locator would retarget
@@ -69,7 +69,7 @@ async function modalSave(name) {
   await target.dispose();
 }
 async function confirm() { await modalSave("confirm"); }
-async function more(name) { await page.getByRole("button", { name: "更多操作", exact: true }).click(); await page.locator(".semi-dropdown-item:visible").getByText(name, { exact: true }).click(); }
+async function more(name) { await page.getByRole("button", { name: "更多操作", exact: true }).click(); await page.locator("[data-slot=dropdown-menu-item]:visible").getByText(name, { exact: true }).click(); }
 async function openRule() {
   const details = page.locator("details.marketing-rule");
   if (await details.count() && !await details.evaluate((element) => element.open)) await details.locator("summary").click();
@@ -93,7 +93,7 @@ async function fix(key, label, requiredLabel) {
   await shot(`publish-${key}-jump-${label}`);
 }
 async function addSlot(kind) {
-  const prizeDialog = page.locator(".semi-modal:visible").last();
+  const prizeDialog = page.locator(".crm-modal-surface:visible").last();
   if (kind === "PRIZE" && await prizeDialog.getByRole("button", { name: "编辑", exact: true }).count()) await prizeDialog.getByRole("button", { name: "编辑", exact: true }).first().click();
   else await page.getByRole("button", { name: kind === "ACT" ? /添加活动场次/ : /添加履约时段/ }).click();
   await fill({ "场次名称": `${kind} · 独立验收时段`, "场次地点": "验收工坊", "场次容量": "8", "场次开始": local(30), "场次结束": local(120), "场次预约截止": local(20), "允许签到开始": local(-30), "允许签到结束（含配置宽限）": local(150) });
@@ -150,7 +150,7 @@ async function create(name, activityBooking, prizeBooking, checkErrors = false, 
   if (checkErrors) {
     // A zero-capacity slot is legal draft data, but cannot cover four promised awards.
     await step("奖品设置"); await editor().getByRole("button", { name: "编辑", exact: true }).first().click();
-    await page.locator(".semi-modal:visible").last().getByRole("button", { name: "编辑", exact: true }).first().click();
+    await page.locator(".crm-modal-surface:visible").last().getByRole("button", { name: "编辑", exact: true }).first().click();
     await fill({ "场次容量": "0" }); await modalSave("保存场次"); await modalSave("保存奖品");
     await fix("fulfillment", "prize", undefined); pass([39, 40], "奖品容量不足检查去完善实际返回奖品设置，不放宽发布条件");
     await editor().getByRole("button", { name: "编辑", exact: true }).first().click(); await addSlot("PRIZE"); await modalSave("保存奖品"); await step("发布检查");
@@ -313,9 +313,9 @@ try {
     await shot(`overview-${width}`);
     await page.getByRole("button", { name: "查看时间安排", exact: true }).click(); await shot(`time-arrangement-${width}`); await page.keyboard.press("Escape");
     await route(`marketing/activity/${direct.id}/participants`, direct.name); await shot(`participants-${width}`);
-    const table = page.locator(".semi-table:visible").first(); const tableText = await table.innerText();
+    const table = page.locator(".crm-table:visible").first(); const tableText = await table.innerText();
     const scrollers = await table.evaluate((element) => {
-      const wrapper = element.closest(".semi-table-wrapper") || element.parentElement;
+      const wrapper = element.closest(".crm-table-shell") || element.parentElement;
       return [wrapper, ...wrapper.querySelectorAll("*")].filter((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1 && ["auto", "scroll"].includes(getComputedStyle(node).overflowX)).map((node) => ({ className: node.className, width: node.clientWidth, scrollWidth: node.scrollWidth }));
     });
     assert.ok(scrollers.length > 0, `${width}: wide participant table must scroll internally, not at document/workspace level`);
@@ -324,7 +324,7 @@ try {
     }
     assert.ok(!/\b(?:undefined|null)\b/.test(tableText));
     await table.getByRole("button").first().click();
-    const participantDrawer = page.locator(".semi-sidesheet:visible");
+    const participantDrawer = page.locator(".crm-sheet:visible");
     await participantDrawer.getByText("参与用户详情", { exact: true }).waitFor();
     const identityText = await participantDrawer.innerText(); assert.ok(!/\b(?:undefined|null)\b/.test(identityText));
     for (const label of ["UnionID", "OpenID", "微信应用", "国家码", "参与编号"]) await participantDrawer.getByText(label, { exact: true }).waitFor();

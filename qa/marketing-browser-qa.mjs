@@ -19,14 +19,14 @@ page.on("pageerror", (error) => errors.push({ checkpoint, error: error.message }
 page.on("console", (message) => { if (message.type() === "error") errors.push({ checkpoint, error: message.text(), location: message.location() }); });
 page.on("response", (response) => { if (response.status() >= 400) requests.push({ status: response.status(), url: response.url() }); });
 page.on("requestfailed", (request) => requests.push({ url: request.url(), error: request.failure()?.errorText }));
-const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v1", "kivisense-marketing-prototype-v1"];
+const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v2", "kivisense-marketing-prototype-v1"];
 const read = () => page.evaluate((keys) => keys.map((key) => JSON.parse(localStorage.getItem(key))), keys);
 const raw = () => page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), keys);
 const pass = (name, detail = "") => { results.push({ name, status: "PASS", detail }); checkpoint = name; process.stdout.write(`PASS ${name}\n`); };
 async function route(path, heading) { await page.goto(`${base}/#${path}`, { waitUntil: "networkidle" }); if (heading) await page.getByRole("heading", { name: heading, exact: true }).waitFor(); }
 async function select(label, value) {
   const control = label === "切换 Demo User" ? page.locator(".demo-user-select") : page.getByRole("combobox", { name: label, exact: true });
-  await control.click(); await page.locator(".semi-select-option:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click();
+  await control.click(); await page.locator("[data-slot=select-item]:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click();
   await page.waitForTimeout(100);
 }
 async function shot(name) {
@@ -37,7 +37,7 @@ async function shot(name) {
   const file = resolve(root, `${name}.png`), bytes = await page.screenshot({ path: file, fullPage: true });
   evidence.push({ step: evidence.length + 1, name, file, layout, sha256: createHash("sha256").update(bytes).digest("hex") });
 }
-async function confirm() { const dialog = page.locator(".semi-modal:visible").last(); await dialog.waitFor(); await dialog.getByRole("button", { name: "confirm", exact: true }).click(); await dialog.waitFor({ state: "hidden" }); }
+async function confirm() { const dialog = page.locator(".crm-modal-surface:visible").last(); await dialog.waitFor(); await dialog.getByRole("button", { name: "confirm", exact: true }).click(); await dialog.waitFor({ state: "hidden" }); }
 async function verify(code, action) {
   await route(`marketing/redemption/${encodeURIComponent(code)}`, "核销工作台");
   await page.getByRole("button", { name: "识别凭证 / 模拟扫码", exact: true }).click();
@@ -52,7 +52,7 @@ try {
   assert.equal(seeded.activities.length, 4); assert.equal(await page.getByRole("tab").count(), 4);
   assert.equal(await page.locator('.sidebar-nav button').filter({ hasText: "营销活动" }).count(), 1);
   await shot("01-activities-1440"); await page.setViewportSize({ width: 1280, height: 800 }); await shot("02-activities-1280");
-  const scroll = await page.locator(".semi-table-body").first().evaluate((element) => ({ width: element.clientWidth, scroll: element.scrollWidth })); assert.ok(scroll.scroll >= scroll.width);
+  const scroll = await page.locator(".crm-table-scroll").first().evaluate((element) => ({ width: element.clientWidth, scroll: element.scrollWidth })); assert.ok(scroll.scroll >= scroll.width);
   await page.getByLabel("搜索活动", { exact: true }).fill("不存在的活动"); await page.getByText("暂无匹配活动", { exact: true }).waitFor(); await shot("03-empty-filter");
   await page.getByLabel("搜索活动", { exact: true }).fill(""); await select("活动品牌", "Girard-Perregaux"); await page.getByRole("link", { name: seeded.activities[1].name, exact: true }).waitFor({ state: "detached" });
   await select("活动品牌", "全部授权品牌");
@@ -80,9 +80,9 @@ try {
   await page.getByLabel("奖品图片", { exact: true }).setInputFiles({ name: "test.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC14AAAAASUVORK5CYII=", "base64") });
   await page.getByRole("img", { name: "本地演示封面", exact: true }).waitFor(); await confirm();
   let prize = (await read())[2].prizes.find((row) => row.name === "浏览器验收 · 本地奖品"); assert.ok(prize.image.startsWith("data:image/png;base64,"));
-  const prizeRow = page.locator(".semi-table-row").filter({ hasText: "浏览器验收 · 本地奖品" }); await prizeRow.getByRole("button", { name: "编辑", exact: true }).click();
+  const prizeRow = page.locator(".crm-table tbody tr").filter({ hasText: "浏览器验收 · 本地奖品" }); await prizeRow.getByRole("button", { name: "编辑", exact: true }).click();
   await page.getByLabel("奖品说明", { exact: true }).fill("编辑后仍为本地演示"); await confirm(); prize = (await read())[2].prizes.find((row) => row.id === prize.id); assert.equal(prize.description, "编辑后仍为本地演示");
-  assert.equal(await page.locator(".semi-table-row").filter({ hasText: seeded.prizes[0].name }).getByRole("button", { name: "删除", exact: true }).isEnabled(), false);
+  assert.equal(await page.locator(".crm-table tbody tr").filter({ hasText: seeded.prizes[0].name }).getByRole("button", { name: "删除", exact: true }).isEnabled(), false);
   await prizeRow.getByRole("button", { name: "删除", exact: true }).click(); assert.equal((await read())[2].prizes.some((row) => row.id === prize.id), false);
   await shot("04b-prize-library-real-local-image-and-crud"); pass("Prize library create/edit/local image/delete is real; referenced definition delete disabled");
 
@@ -101,9 +101,9 @@ try {
   const count = state.bookings.length;
   await page.getByRole("button", { name: "改约", exact: true }).filter({ hasNot: page.locator('[disabled]') }).last().click();
   await select("目标场次", `满额场（演示） · ${new Date(Date.parse(activity.slots[1].startAt) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ")}`);
-  await page.locator(".semi-modal:visible").getByRole("button", { name: "confirm", exact: true }).click();
+  await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "confirm", exact: true }).click();
   await page.getByText("目标场次已截止或满额，原预约保留", { exact: true }).last().waitFor(); assert.equal((await read())[2].bookings.length, count);
-  await page.locator(".semi-modal:visible").getByRole("button", { name: "cancel", exact: true }).click();
+  await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "cancel", exact: true }).click();
   pass("Booking creates no chances; cancel/rebook/duplicate submit keep one participant; full reschedule preserves original");
 
   await route(`marketing/activity/${activity.id}`, activity.name); await page.getByRole("button", { name: "暂停", exact: true }).click();
@@ -133,7 +133,7 @@ try {
   await page.getByRole("button", { name: "增加配额", exact: true }).first().click(); await confirm();
   assert.equal((await read())[2].activities.find((row) => row.id === activity.id).pool[0].quota, 11); await page.getByText("11 / 0 / 1 / 10", { exact: true }).waitFor();
   for (const label of ["活动配置", "场次与预约", "参与名单", "核销记录"]) { await page.getByRole("tab", { name: label, exact: true }).click(); await shot(`08b-detail-${label}`); }
-  assert.ok((await page.locator(".semi-tabs-content").innerText()).includes("CLAIM"));
+  assert.ok((await page.locator("[data-slot=tabs-content]").innerText()).includes("CLAIM"));
   assert.ok((await read())[2].audits.some((row) => row.action === "ADD_QUOTA" && row.result === "SUCCESS"));
   pass("Published quota appended with persisted audit; all six detail areas render existing source records");
 
@@ -141,7 +141,7 @@ try {
   const expected = { "当前有效预约人数": ["participation-demo-full", pid], "到场人数": [pid], "完成人数": [pid], "抽奖人数": [pid], "抽奖次数": [draw.id], "中奖人数": [pid], "中奖份数": [award.id], "已履约份数": [award.id] };
   for (const [label, ids] of Object.entries(expected)) {
     const button = page.locator(".marketing-metrics > button").filter({ has: page.locator("span", { hasText: new RegExp(`^${label}$`) }) }); assert.equal(await button.locator("strong").textContent(), String(ids.length)); await button.click();
-    const sheet = page.locator(".semi-sidesheet:visible"); await sheet.waitFor(); const actual = await sheet.locator(".semi-table-row-cell").allTextContents(); assert.deepEqual(actual.sort(), [...ids].sort());
+    const sheet = page.locator(".crm-sheet:visible"); await sheet.waitFor(); const actual = await sheet.locator(".crm-table td").allTextContents(); assert.deepEqual(actual.sort(), [...ids].sort());
     await page.keyboard.press("Escape"); await sheet.waitFor({ state: "hidden" });
   }
   await shot("09-current-metrics-match-all-eight-drilldowns"); pass("All eight activity metrics drill into exact source IDs; people and attempts remain distinct");

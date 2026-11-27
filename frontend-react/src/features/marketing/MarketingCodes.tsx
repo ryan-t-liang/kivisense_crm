@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banner, Button, Empty, Modal, SideSheet, Table } from "@douyinfe/semi-ui";
+import { Banner, Button, Empty, Modal, SideSheet, Table } from "@/components/crm/ui";
 import type { ActivityPrize, MarketingCode } from "@/types/marketing";
 import { useMarketing } from "@/stores/marketing-store";
 import { useMemberOperations } from "@/stores/member-operations-store";

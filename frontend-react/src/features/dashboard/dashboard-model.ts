@@ -7,7 +7,7 @@ import { brandScopeLabels } from "@/utils/brand-display";
 
 export const DAY = 86_400_000;
 const OFFSET = 8 * 3_600_000;
-export type PeriodPreset = "today" | "7" | "30" | "month" | "quarter" | "custom";
+export type PeriodPreset = "today" | "yesterday" | "week" | "7" | "lastWeek" | "28" | "30" | "month" | "lastMonth" | "90" | "quarter" | "custom";
 export interface DateRange { start: number; end: number; now: number; label: string }
 export interface RangeResult { range?: DateRange; error?: string }
 export function shanghaiDate(time: number): string { return new Date(time + OFFSET).toISOString().slice(0, 10); }
@@ -33,8 +33,20 @@ export function resolveRange(preset: PeriodPreset, now: number, from = "", to = 
   const todayStart = dayStart(today);
   let start = todayStart;
   let end = todayStart + DAY;
-  if (preset === "7" || preset === "30") start -= (Number(preset) - 1) * DAY;
+  if (["7", "28", "30", "90"].includes(preset)) start -= (Number(preset) - 1) * DAY;
+  if (preset === "yesterday") { start -= DAY; end = todayStart; }
+  if (preset === "week" || preset === "lastWeek") {
+    const weekday = new Date(todayStart + OFFSET).getUTCDay();
+    const thisWeekStart = todayStart - weekday * DAY;
+    if (preset === "week") start = thisWeekStart;
+    else { start = thisWeekStart - 7 * DAY; end = thisWeekStart; }
+  }
   if (preset === "month") start = dayStart(`${today.slice(0, 7)}-01`);
+  if (preset === "lastMonth") {
+    const date = new Date(todayStart + OFFSET);
+    end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) - OFFSET;
+    start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1) - OFFSET;
+  }
   if (preset === "quarter") {
     const month = Math.floor((Number(today.slice(5, 7)) - 1) / 3) * 3 + 1;
     start = dayStart(`${today.slice(0, 4)}-${String(month).padStart(2, "0")}-01`);

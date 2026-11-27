@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDemoState } from "@/mock/demo-data";
 import { CrmProvider, SALES_STORAGE_KEY, useCrm, type CrmStore } from "./crm-store";
 import type { CrmState, Lead } from "@/types/crm";
-vi.mock("@douyinfe/semi-ui", () => ({ Toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("@/components/crm/ui", () => ({ Toast: { error: vi.fn(), success: vi.fn() } }));
 
 let mounted: Root; let host: HTMLDivElement; let store: CrmStore;
 const fixture = () => {
@@ -19,7 +19,7 @@ async function mount(state: CrmState) {
   localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(state));
   await act(async () => { mounted.render(<CrmProvider><Probe /></CrmProvider>); });
 }
-const input = (state: CrmState) => ({ name: "Provider Deal", organizationId: state.leads[0].organizationId, primaryContactId: state.leads[0].contactId, ownerId: state.leads[0].ownerId, productId: state.products[0].id, capabilityIds: [], expectedClose: "2026-10-18T00:00:00.000Z", stage: "DISCOVERY" as const });
+const input = (state: CrmState) => ({ name: "Provider Deal", organizationId: state.leads[0].organizationId, primaryContactId: state.leads[0].contactId, ownerId: state.leads[0].ownerId, productId: state.products[0].id, capabilityIds: [], expectedClose: "2026-10-18T00:00:00.000Z", stage: "DISCOVERY" as const, priority: "MEDIUM" as const, requirementSummary: "Provider requirement", requirementDetail: "", conversionNote: "" });
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   localStorage.clear(); vi.clearAllMocks(); host = document.createElement("div"); document.body.appendChild(host); mounted = createRoot(host);
@@ -58,12 +58,12 @@ describe("Sales Store action guards use the real live provider", () => {
     expect(localStorage.getItem(SALES_STORAGE_KEY)).toBe(raw);
   });
   it("Distributor reset is denied but an explicit HQ reset changes only Sales", async () => {
-    const state = fixture(); await mount(state); localStorage.setItem("kivisense-member-operations-v1", "member-original"); localStorage.setItem("kivisense-marketing-prototype-v1", "marketing-original");
+    const state = fixture(); await mount(state); localStorage.setItem("kivisense-crm-standalone-members-v2", "member-original"); localStorage.setItem("kivisense-crm-standalone-marketing-v2", "marketing-original");
     await act(async () => {
       store.setCurrentUser("user-jason"); const afterRoleChange = localStorage.getItem(SALES_STORAGE_KEY); expect(store.reset()).toBe(false); expect(localStorage.getItem(SALES_STORAGE_KEY)).toBe(afterRoleChange);
       store.setCurrentUser("user-ryan"); expect(store.reset()).toBe(true);
     });
-    expect(store.state.leads).toHaveLength(36); expect(localStorage.getItem("kivisense-member-operations-v1")).toBe("member-original"); expect(localStorage.getItem("kivisense-marketing-prototype-v1")).toBe("marketing-original");
+    expect(store.state.leads).toHaveLength(36); expect(localStorage.getItem("kivisense-crm-standalone-members-v2")).toBe("member-original"); expect(localStorage.getItem("kivisense-crm-standalone-marketing-v2")).toBe("marketing-original");
   });
   it("rejects direct cross-Distributor task owners without changing either state", async () => {
     const state = fixture(); await mount(state); const lead = state.leads[0]; const raw = localStorage.getItem(SALES_STORAGE_KEY);

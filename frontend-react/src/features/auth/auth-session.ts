@@ -1,6 +1,6 @@
 import type { DemoUser } from "@/types/crm";
 
-export const DEMO_AUTH_STORAGE_KEY = "kivisense-crm-demo-auth-v1";
+export const DEMO_AUTH_STORAGE_KEY = "kivisense-crm-standalone-auth-v2";
 export const DEMO_PASSWORD = "kivisense";
 
 export interface DemoAuthSession { authenticated: true; userId: string }

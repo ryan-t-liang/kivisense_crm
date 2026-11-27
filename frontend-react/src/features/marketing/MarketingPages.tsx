@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Banner, Button, Empty, Modal, Table } from "@douyinfe/semi-ui";
+import { Banner, Button, Empty, Modal, Table } from "@/components/crm/ui";
 import { DataList, PageHeader } from "@/components/CrmUi";
 import { useCrm } from "@/stores/crm-store";
 import { brandLabels, useMemberOperations } from "@/stores/member-operations-store";

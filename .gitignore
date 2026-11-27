@@ -7,5 +7,6 @@ frontend-react/dist/
 coverage/
 outputs/
 docs/reference/
+artifacts/
 
 artifacts/prototype-qa/

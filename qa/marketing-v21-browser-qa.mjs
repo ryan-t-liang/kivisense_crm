@@ -10,7 +10,7 @@ await mkdir(root, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Los_Angeles" });
 const page = await context.newPage(); page.setDefaultTimeout(15_000);
-const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v1", "kivisense-marketing-prototype-v1"];
+const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v2", "kivisense-marketing-prototype-v1"];
 const results = [], evidence = [], errors = [], requests = []; let checkpoint = "startup";
 page.on("pageerror", (error) => errors.push({ checkpoint, error: error.message }));
 page.on("console", (message) => { if (message.type() === "error") errors.push({ checkpoint, error: message.text() }); });
@@ -24,13 +24,13 @@ async function route(path, heading) { await page.goto(`${base}/#${path}`, { wait
 async function step(label) { await page.locator(".marketing-editor-nav").getByText(label, { exact: true }).click(); }
 async function select(label, value) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
-  await page.locator(".semi-select-option:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click(); await page.waitForTimeout(100);
+  await page.locator("[data-slot=select-item]:visible").filter({ hasText: new RegExp(`^${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) }).click(); await page.waitForTimeout(100);
 }
-async function confirm() { const dialog = page.locator(".semi-modal:visible").last(); const handle = await dialog.elementHandle(); await dialog.getByRole("button", { name: /^(confirm|保存奖品|保存场次)$/ }).click(); await handle.waitForElementState("hidden"); await handle.dispose(); }
-async function more(name) { await page.locator(".semi-modal:visible").waitFor({ state: "hidden" }); await page.getByRole("button", { name: "更多操作", exact: true }).click(); await page.waitForTimeout(150); await page.locator(".semi-dropdown-item:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
-async function rowAction(row, name) { await page.locator(".semi-modal:visible").waitFor({ state: "hidden" }); await page.waitForTimeout(150); const direct = row.getByRole("button", { name, exact: true }); if (await direct.count()) return direct.click(); await row.getByRole("button", { name: "更多", exact: true }).click(); await page.waitForTimeout(150); await page.locator(".semi-dropdown-item:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
+async function confirm() { const dialog = page.locator(".crm-modal-surface:visible").last(); const handle = await dialog.elementHandle(); await dialog.getByRole("button", { name: /^(confirm|保存奖品|保存场次)$/ }).click(); await handle.waitForElementState("hidden"); await handle.dispose(); }
+async function more(name) { await page.locator(".crm-modal-surface:visible").waitFor({ state: "hidden" }); await page.getByRole("button", { name: "更多操作", exact: true }).click(); await page.waitForTimeout(150); await page.locator("[data-slot=dropdown-menu-item]:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
+async function rowAction(row, name) { await page.locator(".crm-modal-surface:visible").waitFor({ state: "hidden" }); await page.waitForTimeout(150); const direct = row.getByRole("button", { name, exact: true }); if (await direct.count()) return direct.click(); await row.getByRole("button", { name: "更多", exact: true }).click(); await page.waitForTimeout(150); await page.locator("[data-slot=dropdown-menu-item]:visible").filter({ hasText: new RegExp(`^${name}$`) }).click(); }
 async function shot(name) {
-  await page.waitForTimeout(250); // Let Semi overlay transitions settle before visual evidence.
+  await page.waitForTimeout(250); // Let overlay transitions settle before visual evidence.
   const layout = await page.evaluate(() => ({ width: innerWidth, height: innerHeight, scroll: document.documentElement.scrollWidth }));
   assert.ok(layout.scroll <= layout.width + 1, `${name}: document horizontal overflow`);
   const bytes = await page.screenshot({ path: resolve(root, `${name}.png`), fullPage: true });
@@ -47,21 +47,21 @@ async function reenterCopiedDates(source) {
   const fill = async (scope, pairs) => { for (const [label, date] of pairs) await scope.getByLabel(label, { exact: true }).fill(value(date)); };
   const fillSlots = async (scope, slots) => {
     for (const slot of slots) {
-      await scope.locator(".semi-table-row").filter({ hasText: slot.label }).getByRole("button", { name: "编辑", exact: true }).click();
-      const detail = page.locator(".semi-modal:visible").last();
+      await scope.locator(".crm-table tbody tr").filter({ hasText: slot.label }).getByRole("button", { name: "编辑", exact: true }).click();
+      const detail = page.locator(".crm-modal-surface:visible").last();
       await fill(detail, [["场次开始", slot.startAt], ["场次结束", slot.endAt], ["场次预约截止", slot.bookingClosesAt], ["允许签到开始", slot.checkinStart], ["允许签到结束（含配置宽限）", slot.checkinEnd]]);
       await confirm();
     }
   };
   await page.getByRole("button", { name: "编辑活动", exact: true }).click();
-  const editor = page.locator(".semi-sidesheet:visible");
+  const editor = page.locator(".crm-sheet:visible");
   await fill(editor, [["活动开始", source.startAt], ["活动结束", source.endAt]]);
   await step("参与设置"); await fill(editor, [["预约开放", source.bookingStart], ["预约截止", source.bookingEnd]]); await fillSlots(editor, source.slots);
   await step("抽奖规则"); await fill(editor, [["抽奖开始", source.lotteryStart], ["抽奖截止", source.lotteryEnd]]);
   await step("奖品设置");
   for (const prize of source.pool) {
-    await editor.locator(".semi-table-row").filter({ hasText: prize.name }).getByRole("button", { name: "编辑", exact: true }).click();
-    const dialog = page.locator(".semi-modal:visible");
+    await editor.locator(".crm-table tbody tr").filter({ hasText: prize.name }).getByRole("button", { name: "编辑", exact: true }).click();
+    const dialog = page.locator(".crm-modal-surface:visible");
     await fill(dialog, [["奖品有效开始", prize.claimStart], ["奖品有效截止", prize.claimEnd]]);
     if (prize.slots.length) await fillSlots(dialog, prize.slots);
     await confirm();
@@ -81,8 +81,8 @@ try {
   await page.getByLabel("活动名称", { exact: true }).fill("V2.1 · 无会员活动"); await select("所属品牌", "Ulysse Nardin");
   await step("参与设置"); await page.getByRole("button", { name: /添加活动场次$/ }).click();
   assert.equal(await page.getByLabel("场次开始", { exact: true }).inputValue(), ""); assert.equal(await page.getByLabel("场次结束", { exact: true }).inputValue(), "");
-  await shot("01-empty-member-draft-unset-slot-times"); await page.locator(".semi-modal:visible").getByRole("button", { name: /^(cancel|取消)$/ }).click();
-  assert.equal(await page.locator(".marketing-editor-content .semi-table-row").count(), 0, "Canceling a new slot never creates a record");
+  await shot("01-empty-member-draft-unset-slot-times"); await page.locator(".crm-modal-surface:visible").getByRole("button", { name: /^(cancel|取消)$/ }).click();
+  assert.equal(await page.locator(".marketing-editor-content .crm-table tbody tr").count(), 0, "Canceling a new slot never creates a record");
   await page.getByRole("button", { name: "保存草稿", exact: true }).click(); await page.getByRole("heading", { name: "V2.1 · 无会员活动", exact: true }).waitFor();
   let state = (await read())[2]; const emptyActivity = state.activities.find((activity) => activity.name === "V2.1 · 无会员活动");
   assert.equal(emptyActivity.brand, "un"); assert.equal(emptyActivity.startAt, ""); assert.equal(emptyActivity.status, "DRAFT");
@@ -112,44 +112,44 @@ try {
   await reenterCopiedDates(source);
   await route(`marketing/activity/${copy.id}/lottery`, copy.name);
   const pickup = copy.pool.find((prize) => prize.method === "PICKUP");
-  const pickupRow = page.locator(".semi-table-row").filter({ hasText: pickup.name }); await pickupRow.getByRole("button", { name: "编辑奖品", exact: true }).click();
+  const pickupRow = page.locator(".crm-table tbody tr").filter({ hasText: pickup.name }); await pickupRow.getByRole("button", { name: "编辑奖品", exact: true }).click();
   await page.getByLabel("奖品配置数量", { exact: true }).fill("100"); await confirm();
   await page.getByRole("button", { name: "发布", exact: true }).click();
   const capacityError = page.locator('.marketing-readiness-row[data-check-key="fulfillment"]').filter({ hasText: /配置数量为 100 份，但可预约履约容量仅为 20.*至少 80/ }); await capacityError.waitFor();
   assert.equal(await page.getByRole("button", { name: "发布活动", exact: true }).isEnabled(), false); await shot("04-capacity-publish-review-100-20");
   await capacityError.getByRole("button", { name: /去完善/ }).click(); await page.locator(".marketing-editor-content").getByRole("heading", { name: "活动奖品", exact: true }).waitFor();
-  assert.equal(await page.locator(".marketing-editor-content .semi-table-row").getByRole("button", { name: "编辑", exact: true }).count(), 4);
-  await page.locator(".semi-sidesheet:visible").getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await page.locator(".marketing-editor-content .crm-table tbody tr").getByRole("button", { name: "编辑", exact: true }).count(), 4);
+  await page.locator(".crm-sheet:visible").getByRole("button", { name: "取消", exact: true }).click();
   await pickupRow.getByRole("button", { name: "编辑奖品", exact: true }).click(); await page.getByLabel("奖品配置数量", { exact: true }).fill("20"); await confirm();
   await page.getByRole("button", { name: "发布", exact: true }).click();
-  const review = page.locator(".semi-modal:visible"); await review.locator('.marketing-readiness-row[data-check-key="fulfillment"].is-complete').waitFor();
+  const review = page.locator(".crm-modal-surface:visible"); await review.locator('.marketing-readiness-row[data-check-key="fulfillment"].is-complete').waitFor();
   assert.equal((await review.innerText()).includes("履约容量仅为"), false); await shot("05-capacity-20-20-check-passed");
   await review.getByRole("button", { name: "取消", exact: true }).click();
   pass("Publish review blocks quantity100/capacity20, names deficit80, error navigates to prize step; quantity20/capacity20 passes same check");
 
-  const codePrize = copy.pool.find((prize) => prize.method === "REDEMPTION_CODE"), codeRow = page.locator(".semi-table-row").filter({ hasText: codePrize.name });
+  const codePrize = copy.pool.find((prize) => prize.method === "REDEMPTION_CODE"), codeRow = page.locator(".crm-table tbody tr").filter({ hasText: codePrize.name });
   await rowAction(codeRow, "导入兑换码"); await importCodes(" V21-CODE001 \nV21-CODE001\nBAD CODE\nV21-CODE002\nV21-CODE003");
   await page.getByText("成功导入：3，重复：1，非法：1，忽略空值：0", { exact: true }).waitFor();
   await page.getByText("查看导入失败明细（2）", { exact: true }).click(); await page.getByText("批次内或已有库存中重复", { exact: true }).waitFor();
-  await shot("06-partial-import-failure-details"); await page.locator(".semi-modal:visible").getByRole("button", { name: "完成", exact: true }).click();
-  assert.equal((await page.locator(".marketing-primary-tabs > .semi-tabs-content").innerText()).includes("V21-CODE001"), false);
-  await rowAction(codeRow, "查看兑换码"); const codesSheet = page.locator(".semi-sidesheet:visible");
+  await shot("06-partial-import-failure-details"); await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "完成", exact: true }).click();
+  assert.equal((await page.locator(".marketing-primary-tabs > [data-slot=tabs-content]").innerText()).includes("V21-CODE001"), false);
+  await rowAction(codeRow, "查看兑换码"); const codesSheet = page.locator(".crm-sheet:visible");
   await codesSheet.getByText("V21-CODE001", { exact: true }).waitFor();
-  await codesSheet.locator(".semi-table-row").filter({ hasText: "V21-CODE001" }).getByRole("button", { name: "删除", exact: true }).click(); await confirm();
+  await codesSheet.locator(".crm-table tbody tr").filter({ hasText: "V21-CODE001" }).getByRole("button", { name: "删除", exact: true }).click(); await confirm();
   assert.equal((await read())[2].activities.find((activity) => activity.id === copy.id).pool.find((prize) => prize.id === codePrize.id).codes.length, 2);
   await codesSheet.getByRole("button", { name: "清空未分配兑换码", exact: true }).click(); await confirm(); await codesSheet.getByText("暂无兑换码", { exact: true }).waitFor();
   await shot("07-draft-clear-available"); await page.keyboard.press("Escape"); await codesSheet.waitFor({ state: "hidden" });
   await rowAction(codeRow, "导入兑换码"); await importCodes("V21-CODE001\nV21-CODE002");
   await page.getByText("成功导入：2，重复：0，非法：0，忽略空值：0", { exact: true }).waitFor();
-  await page.locator(".semi-modal:visible").getByRole("button", { name: "完成", exact: true }).click();
+  await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "完成", exact: true }).click();
   pass("Code management hides full codes in normal list; partial import counts and failure detail; draft single delete/clear/reimport persisted");
 
   const ended = seeded.activities[3], publishedCode = ended.pool.find((prize) => prize.method === "REDEMPTION_CODE"), assigned = publishedCode.codes.find((code) => code.assignedAwardId), surplus = publishedCode.codes.find((code) => !code.assignedAwardId);
-  await route(`marketing/activity/${ended.id}/lottery`, ended.name); const publishedRow = page.locator(".semi-table-row").filter({ hasText: publishedCode.name });
+  await route(`marketing/activity/${ended.id}/lottery`, ended.name); const publishedRow = page.locator(".crm-table tbody tr").filter({ hasText: publishedCode.name });
   await rowAction(publishedRow, "增加配额"); await page.getByLabel("追加配额", { exact: true }).fill("9"); await confirm();
   await rowAction(publishedRow, "查看兑换码");
-  const publishedSheet = page.locator(".semi-sidesheet:visible");
-  const assignedRow = publishedSheet.locator(".semi-table-row").filter({ has: page.getByText(assigned.code, { exact: true }) });
+  const publishedSheet = page.locator(".crm-sheet:visible");
+  const assignedRow = publishedSheet.locator(".crm-table tbody tr").filter({ has: page.getByText(assigned.code, { exact: true }) });
   assert.equal(await assignedRow.getByRole("button", { name: "删除", exact: true }).isEnabled(), false);
   await assignedRow.getByText("已分配", { exact: true }).waitFor();
   const assignedAward = seeded.awards.find((award) => award.id === assigned.assignedAwardId), assignedParticipant = seeded.participations.find((participant) => participant.id === assignedAward.participationId);
@@ -157,12 +157,12 @@ try {
   await assignedRow.getByText(assignedTime, { exact: true }).waitFor();
   for (const ref of assignedParticipant.identities) { const profile = members.userProfiles.find((profile) => profile.user_id === ref.userId); const name = [profile?.last_name, profile?.first_name].filter(Boolean).join(" ") || ref.userId; assert.ok((await assignedRow.innerText()).includes(name)); }
   await shot("08a-assigned-status-time-and-user");
-  await publishedSheet.locator(".semi-table-row").filter({ has: page.getByText(surplus.code, { exact: true }) }).getByRole("button", { name: "删除", exact: true }).click(); await confirm();
+  await publishedSheet.locator(".crm-table tbody tr").filter({ has: page.getByText(surplus.code, { exact: true }) }).getByRole("button", { name: "删除", exact: true }).click(); await confirm();
   await publishedSheet.getByText("删除后剩余兑换码不足以覆盖当前剩余奖品配额。", { exact: true }).waitFor();
   assert.equal((await read())[2].activities.find((activity) => activity.id === ended.id).pool.find((prize) => prize.id === publishedCode.id).codes.length, 10);
   await shot("08-assigned-protected-published-quota-delete-rejected"); await page.keyboard.press("Escape"); await publishedSheet.waitFor({ state: "hidden" });
-  await rowAction(publishedRow, "导入兑换码"); await importCodes("V21-SURPLUS"); await page.locator(".semi-modal:visible").getByRole("button", { name: "完成", exact: true }).click();
-  await rowAction(publishedRow, "查看兑换码"); await publishedSheet.locator(".semi-table-row").filter({ has: page.getByText(surplus.code, { exact: true }) }).getByRole("button", { name: "删除", exact: true }).click(); await confirm();
+  await rowAction(publishedRow, "导入兑换码"); await importCodes("V21-SURPLUS"); await page.locator(".crm-modal-surface:visible").getByRole("button", { name: "完成", exact: true }).click();
+  await rowAction(publishedRow, "查看兑换码"); await publishedSheet.locator(".crm-table tbody tr").filter({ has: page.getByText(surplus.code, { exact: true }) }).getByRole("button", { name: "删除", exact: true }).click(); await confirm();
   const afterDelete = (await read())[2], kept = afterDelete.activities.find((activity) => activity.id === ended.id).pool.find((prize) => prize.id === publishedCode.id);
   assert.equal(kept.codes.length, 10); assert.ok(!kept.codes.some((code) => code.code === surplus.code)); assert.deepEqual(kept.codes.find((code) => code.code === assigned.code), assigned);
   await page.keyboard.press("Escape"); await publishedSheet.waitFor({ state: "hidden" }); await page.reload({ waitUntil: "networkidle" });
@@ -185,7 +185,7 @@ try {
   assert.equal(state.chances.filter((chance) => chance.participationId === participant.id).length, 1);
   await shot("09-staff-walkin-checkin-complete");
   await route(`marketing/activity/${source.id}/redemptions`, source.name); assert.equal(await page.getByRole("button", { name: /确认现场报名|确认执行所选动作/ }).count(), 0);
-  await route("marketing", "营销活动"); const listRow = page.locator(".semi-table-row").filter({ has: page.getByRole("link", { name: source.name, exact: true }) });
+  await route("marketing", "营销活动"); const listRow = page.locator(".crm-table tbody tr").filter({ has: page.getByRole("link", { name: source.name, exact: true }) });
   assert.deepEqual((await listRow.locator("td").allTextContents()).slice(5, 9), ["2", "1", "1", "0"]);
   assert.equal(await page.getByRole("columnheader", { name: "参与人数", exact: true }).count(), 0); await shot("10-precise-list-metrics");
   assert.equal((await raw())[0], originals[0]); assert.equal((await raw())[1], originals[1]);

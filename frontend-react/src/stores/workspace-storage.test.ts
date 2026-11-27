@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readWorkspace, saveWorkspace, type WorkspaceConfig } from "./workspace-storage";
 type Data = { version: number; records: Array<{ id: string; createdAt?: string }> };
-const keys = ["kivisense-crm-prototype-v1", "kivisense-member-operations-v1"];
+const keys = ["kivisense-crm-standalone-sales-v2", "kivisense-crm-standalone-members-v2"];
 const memory = () => {
   const values = new Map<string, string>();
   return { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
@@ -38,9 +38,9 @@ for (const [index, key] of keys.entries()) describe(index ? "Member safe storage
     expect(saveWorkspace(storage, key, loaded.state, loaded.raw).ok).toBe(true);
   });
   it("explicit reset recovers only its own key and preserves other workspaces", () => {
-    const storage = memory(); storage.setItem(key, "damaged"); storage.setItem(keys[1 - index], "other-custom-data"); storage.setItem("kivisense-marketing-prototype-v1", "marketing-custom-data");
+    const storage = memory(); storage.setItem(key, "damaged"); storage.setItem(keys[1 - index], "other-custom-data"); storage.setItem("kivisense-crm-standalone-marketing-v2", "marketing-custom-data");
     expect(saveWorkspace(storage, key, config.initial(), "damaged", true).ok).toBe(true);
-    expect(JSON.parse(storage.getItem(key)!).records[0].id).toBe("demo"); expect(storage.getItem(keys[1 - index])).toBe("other-custom-data"); expect(storage.getItem("kivisense-marketing-prototype-v1")).toBe("marketing-custom-data");
+    expect(JSON.parse(storage.getItem(key)!).records[0].id).toBe("demo"); expect(storage.getItem(keys[1 - index])).toBe("other-custom-data"); expect(storage.getItem("kivisense-crm-standalone-marketing-v2")).toBe("marketing-custom-data");
   });
   it("rejects intervening edits instead of overwriting them", () => {
     const storage = memory(); storage.setItem(key, "newer-user-edit");

@@ -1,5 +1,6 @@
 :root {
-  font-family: Inter, Geist, "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --crm-font-sans: "Geist Variable", Inter, "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--crm-font-sans);
   color: #171917;
   background: #f4f5f2;
   font-synthesis: none;
@@ -7,6 +8,7 @@
   -webkit-font-smoothing: antialiased;
   --crm-brand: #087a4b;
   --crm-brand-hover: #06673f;
+  --crm-brand-contrast: #ffffff;
   --crm-brand-soft: #e7f6ed;
   --crm-canvas: #f4f5f2;
   --crm-surface: #ffffff;
@@ -21,18 +23,9 @@
   --crm-danger: #a94343;
   --crm-warning: #97661c;
   --crm-info: #315f8c;
+  --crm-focus-ring: #087a4b;
   --crm-radius: 6px;
   --crm-shadow: 0 10px 28px rgba(20, 28, 22, .06);
-  --semi-color-primary: var(--crm-brand);
-  --semi-color-primary-hover: var(--crm-brand-hover);
-  --semi-color-primary-light-default: var(--crm-brand-soft);
-  --semi-color-border: var(--crm-border);
-  --semi-color-text-0: var(--crm-text);
-  --semi-color-text-1: var(--crm-text-2);
-  --semi-color-text-2: var(--crm-text-3);
-  --semi-border-radius-small: 4px;
-  --semi-border-radius-medium: 6px;
-  --semi-border-radius-large: 8px;
 }
 
 * { box-sizing: border-box; }
@@ -42,3 +35,4 @@ button, input, textarea, select { font: inherit; }
 a { color: inherit; text-decoration: none; }
 a:hover { color: var(--crm-brand); }
 :focus-visible { outline: 2px solid rgba(8,122,75,.5); outline-offset: 2px; }
+[data-slot]:focus-visible { outline: none; }

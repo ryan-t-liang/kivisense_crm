@@ -1,7 +1,20 @@
-export type UserRole = "HQ_ADMIN" | "DISTRIBUTOR_MANAGER" | "DISTRIBUTOR_SALES" | "VIEWER";
-export type LeadStatus = "NEW" | "CONTACTED" | "NURTURING" | "QUALIFIED" | "CONVERTED" | "UNQUALIFIED";
-export type DealStage = "DISCOVERY" | "SOLUTION" | "QUOTATION" | "NEGOTIATION" | "WON" | "LOST";
-export type ActivityType = "EMAIL" | "CALL" | "COMMENT" | "TASK" | "NOTE" | "ATTACHMENT" | "STATUS_CHANGE" | "STAGE_CHANGE" | "SYSTEM";
+export type UserRole =
+  "HQ_ADMIN" | "DISTRIBUTOR_MANAGER" | "DISTRIBUTOR_SALES" | "VIEWER";
+export type LeadStatus =
+  "NEW" | "CONTACTED" | "NURTURING" | "QUALIFIED" | "CONVERTED" | "UNQUALIFIED";
+export type DealStage =
+  "DISCOVERY" | "SOLUTION" | "QUOTATION" | "NEGOTIATION" | "WON" | "LOST";
+export type DealPriority = "LOW" | "MEDIUM" | "HIGH";
+export type ActivityType =
+  | "EMAIL"
+  | "CALL"
+  | "COMMENT"
+  | "TASK"
+  | "NOTE"
+  | "ATTACHMENT"
+  | "STATUS_CHANGE"
+  | "STAGE_CHANGE"
+  | "SYSTEM";
 export type TaskStatus = "OPEN" | "DONE" | "CANCELED";
 
 export interface Distributor {
@@ -30,12 +43,72 @@ export interface ProductCapability {
   enabled: boolean;
 }
 
+export type ProductDeliveryModel = "SAAS" | "LICENSE" | "SERVICE" | "HYBRID";
+export type ProductBillingCycle =
+  "FREE" | "MONTHLY" | "ANNUAL" | "ONE_TIME" | "CUSTOM";
+export type ProductPricingMode = "FIXED" | "CONTACT";
+export type ProductCustomFieldType = "TEXT" | "NUMBER" | "BOOLEAN" | "SELECT";
+export type ProductCustomValue = string | number | boolean | null;
+
+export interface ProductCustomFieldDefinition {
+  id: string;
+  key: string;
+  label: string;
+  group: string;
+  type: ProductCustomFieldType;
+  unit: string;
+  required: boolean;
+  options: string[];
+}
+
+export interface ProductPlan {
+  id: string;
+  name: string;
+  code: string;
+  status: "ACTIVE" | "DISABLED";
+  audience: string;
+  billingCycle: ProductBillingCycle;
+  pricingMode: ProductPricingMode;
+  currency: string;
+  unitPrice?: number;
+  customValues: Record<string, ProductCustomValue>;
+}
+
 export interface Product {
   id: string;
   name: string;
+  brand: string;
+  code: string;
+  category: string;
+  deliveryModel: ProductDeliveryModel;
+  market: string;
   description: string;
   status: "ACTIVE" | "DISABLED";
+  plans: ProductPlan[];
+  customFields: ProductCustomFieldDefinition[];
   capabilities: ProductCapability[];
+}
+
+export type RenewalStage =
+  "NOT_STARTED" | "CONTACTED" | "PROPOSAL" | "RENEWED" | "NOT_RENEWING";
+
+export interface CustomerSubscription {
+  id: string;
+  organizationId?: string;
+  contactId: string;
+  productId: string;
+  planId: string;
+  sourceDealId?: string;
+  ownerId: string;
+  distributorId: string;
+  startedAt: string;
+  expiresAt: string;
+  status: "ACTIVE" | "SUSPENDED" | "CANCELED";
+  renewalStage: RenewalStage;
+  autoRenew: boolean;
+  notes: string;
+  createdAt: string;
+  lastActivityAt: string;
 }
 
 export interface Organization {
@@ -51,7 +124,7 @@ export interface Organization {
 export interface Contact {
   id: string;
   name: string;
-  organizationId: string;
+  organizationId?: string;
   jobTitle: string;
   email: string;
   phone: string;
@@ -59,6 +132,8 @@ export interface Contact {
   whatsapp: string;
   wechat: string;
   country: string;
+  /** Customer preferences, communication notes, or other useful context. */
+  notes?: string;
   ownerId: string;
   distributorId: string;
   lastActivityAt: string;
@@ -67,7 +142,8 @@ export interface Contact {
 export interface Lead {
   id: string;
   name: string;
-  organizationId: string;
+  description?: string;
+  organizationId?: string;
   contactId: string;
   productInterest: string[];
   status: LeadStatus;
@@ -82,7 +158,7 @@ export interface Lead {
 export interface Deal {
   id: string;
   name: string;
-  organizationId: string;
+  organizationId?: string;
   primaryContactId: string;
   productId: string;
   capabilityIds: string[];
@@ -91,6 +167,11 @@ export interface Deal {
   distributorId: string;
   expectedClose: string;
   probability: number;
+  /** Optional only for compatibility with prototype data saved before this contract was introduced. */
+  priority?: DealPriority;
+  requirementSummary?: string;
+  requirementDetail?: string;
+  conversionNote?: string;
   sourceLeadId?: string;
   createdAt: string;
   lastActivityAt: string;
@@ -186,6 +267,7 @@ export interface CrmState {
   distributors: Distributor[];
   users: DemoUser[];
   products: Product[];
+  customerSubscriptions?: CustomerSubscription[];
   organizations: Organization[];
   contacts: Contact[];
   leads: Lead[];

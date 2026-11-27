@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Button, Input, Modal, Select, SideSheet, Table, Tag } from "@douyinfe/semi-ui";
-import { IconSearch } from "@douyinfe/semi-icons";
+import { Button, Input, Modal, Select, SideSheet, Table, Tag } from "@/components/crm/ui";
+import { Search as IconSearch } from "lucide-react";
 import { DataList, EmptyBlock } from "@/components/CrmUi";
 import { useMarketing } from "@/stores/marketing-store";
 import { useMemberOperations } from "@/stores/member-operations-store";
@@ -14,6 +14,7 @@ import { participantTaskClues, participantTaskCompleted } from "./marketing-part
 import { maskedPhone, VirtualAwardContent } from "./MarketingData";
 import { PickupRoster } from "./MarketingPickup";
 import { displayAwardStatus, displayBookingLabels, displayDate, displayDateRange, prizeReceivingLabel, Panel } from "./MarketingUi";
+import { matchesSearch } from "@/utils/format";
 
 const maskedOpenId = (value?: string | null) => !value ? "—" : value.length > 8 ? `${value.slice(0, 4)}…${value.slice(-4)}` : "****";
 const dateMatches = (value: string | undefined, date: string) => !date || Boolean(value && Number.isFinite(parseCreatedAt(value)) && shanghaiDate(parseCreatedAt(value)) === date);
@@ -37,7 +38,7 @@ export function ActivityBookingData({ activity, now, dataState }: { activity: Ma
   const [selectedId, setSelectedId] = useState("");
   const participantFor = (row: MarketingBooking) => state.participations.find(item => item.activityId === activity.id && item.id === row.participationId);
   const rows = state.bookings.filter(row => row.activityId === activity.id && row.kind === "ACTIVITY" &&
-    participantSearch(participantFor(row), members).includes(search.trim().toLowerCase()) && (status === "ALL" || activityBookingPhase(row) === status) && dateMatches(row.createdAt, date));
+    matchesSearch(search, row, slotFor(state, row), participantFor(row), participantSearch(participantFor(row), members)) && (status === "ALL" || activityBookingPhase(row) === status) && dateMatches(row.createdAt, date));
   const selected = rows.find(row => row.id === selectedId);
   const selectedSlot = selected && slotFor(state, selected), full = marketingPermissions(currentUser).manage;
   return <><div className="table-toolbar">
@@ -70,20 +71,24 @@ export function ParticipantTaskData({ activity, dataState }: { activity: Marketi
   const state = dataState ?? stored, full = marketingPermissions(currentUser).manage;
   const [search, setSearch] = useState(""), [status, setStatus] = useState("ALL"), [selectedId, setSelectedId] = useState("");
   const rows = state.participations.filter((participant) => participant.activityId === activity.id)
-    .filter((participant) => participantSearch(participant, members).includes(search.trim().toLowerCase()))
+    .filter((participant) => matchesSearch(search, participant, participantIdentity(participant, members), participantSearch(participant, members), participantTaskClues(participant)))
     .filter((participant) => status === "ALL" || (participantTaskCompleted(participant) ? "COMPLETED" : "INCOMPLETE") === status);
   const selected = rows.find((participant) => participant.id === selectedId);
   const identityFor = (participant: MarketingParticipation) => participantIdentity(participant, members);
   const openIdFor = (participant: MarketingParticipation) => identityFor(participant).openId || participant.identities[0]?.openid || "";
-  const progress = (participant: MarketingParticipation) => <div className="marketing-clue-progress">{participantTaskClues(participant).map((clue) => <span key={clue.id} data-complete={clue.completed}>{clue.label}：{clue.completed ? "已完成" : "未完成"}</span>)}</div>;
+  const progress = (participant: MarketingParticipation) => {
+    const clues = participantTaskClues(participant);
+    const completed = clues.filter((clue) => clue.completed).length;
+    return <div className="marketing-task-progress"><strong>{completed} / {clues.length}</strong><span>已完成</span></div>;
+  };
   return <><div className="table-toolbar">
     <Input prefix={<IconSearch />} aria-label="搜索参与用户" placeholder="用户、手机号或 OpenID" value={search} onChange={setSearch} showClear />
     <Select aria-label="参与用户任务状态" value={status} onChange={value => setStatus(String(value))} optionList={[{ value: "ALL", label: "全部状态" }, { value: "COMPLETED", label: "已完成" }, { value: "INCOMPLETE", label: "未完成" }]} />
-  </div><Table rowKey="id" dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 1120 }} empty={<EmptyBlock title="暂无参与用户" description="用户参与活动后，任务进度将在这里展示。" />} columns={[
+  </div><Table rowKey="id" dataSource={rows} pagination={{ pageSize: 10 }} scroll={{ x: 795 }} empty={<EmptyBlock title="暂无参与用户" description="用户参与活动后，任务进度将在这里展示。" />} columns={[
     { title: "用户", width: 140, render: (_: unknown, participant: MarketingParticipation) => participantDisplayName(participant, members) },
     { title: "OpenID", width: 185, render: (_: unknown, participant: MarketingParticipation) => full ? openIdFor(participant) || "—" : maskedOpenId(openIdFor(participant)) },
     { title: "手机号", width: 145, render: (_: unknown, participant: MarketingParticipation) => full ? identityFor(participant).phone || "—" : maskedPhone(identityFor(participant).phone) },
-    { title: "线索完成情况", width: 420, render: (_: unknown, participant: MarketingParticipation) => progress(participant) },
+    { title: "线索完成情况", width: 150, render: (_: unknown, participant: MarketingParticipation) => progress(participant) },
     { title: "状态", width: 105, render: (_: unknown, participant: MarketingParticipation) => <Tag size="small" color={participantTaskCompleted(participant) ? "green" : "grey"}>{participantTaskCompleted(participant) ? "已完成" : "未完成"}</Tag> },
     { title: "操作", width: 70, fixed: "right", render: (_: unknown, participant: MarketingParticipation) => <Button theme="borderless" size="small" onClick={() => setSelectedId(participant.id)}>查看</Button> },
   ]} />

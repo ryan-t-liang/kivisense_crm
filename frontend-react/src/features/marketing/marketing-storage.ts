@@ -1,6 +1,6 @@
 import type { ActivityPrize, MarketingAward, MarketingRedemption, MarketingState } from "@/types/marketing";
 
-export const MARKETING_STORAGE_KEY = "kivisense-marketing-prototype-v1";
+export const MARKETING_STORAGE_KEY = "kivisense-crm-standalone-marketing-v2";
 export const MARKETING_V1_BACKUP_KEY = `${MARKETING_STORAGE_KEY}:backup-v1`;
 interface StoredShape extends Omit<MarketingState, "version"> {
   version: number;

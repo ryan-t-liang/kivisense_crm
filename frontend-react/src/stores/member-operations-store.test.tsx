@@ -8,12 +8,12 @@ import type { SowindPurchaseIntentInput } from "@/types/member-operations";
 import { CrmProvider, SALES_STORAGE_KEY, useCrm } from "./crm-store";
 import { MemberOperationsProvider, MEMBER_OPERATIONS_STORAGE_KEY, useMemberOperations } from "./member-operations-store";
 
-vi.mock("@douyinfe/semi-ui", () => ({ Toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
+vi.mock("@/components/crm/ui", () => ({ Toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 let crm: ReturnType<typeof useCrm>;
 let member: ReturnType<typeof useMemberOperations>;
 let root: Root;
 let host: HTMLDivElement;
-const MARKETING_KEY = "kivisense-marketing-prototype-v1";
+const MARKETING_KEY = "kivisense-crm-standalone-marketing-v2";
 const intent: SowindPurchaseIntentInput = { brand: "gp", first_name: "Created", last_name: null, tel: "13800012011", tel_country_code: "86", email: null, product_sku: null, model: null, has_watch: 0, accepts_marketing: 0, personal_data_consent: 0 };
 function Probe() { crm = useCrm(); member = useMemberOperations(); return <div>{member.recoveryIssue}</div>; }
 async function mount() {
@@ -40,15 +40,15 @@ afterEach(async () => {
 });
 
 describe("Member provider action and persistence boundaries", () => {
-  it("preserves valid legacy V2 data byte-for-byte without assigning missing dates", async () => {
+  it("rejects incomplete member rows and preserves the invalid raw payload for explicit recovery", async () => {
     const state = createMemberOperationsDemoState();
     delete state.customers[0].created_at;
     delete state.brandUsers[0].created_at;
     const raw = JSON.stringify(state, null, 2);
     localStorage.setItem(MEMBER_OPERATIONS_STORAGE_KEY, raw);
     await mount();
-    expect(member.recoveryIssue).toBe("");
-    expect(member.state.brandUsers[0].created_at).toBeUndefined();
+    expect(member.recoveryIssue).toBe("Member 数据结构无法读取，原始数据已保留。");
+    expect(member.state.brandUsers).toEqual([]);
     expect(localStorage.getItem(MEMBER_OPERATIONS_STORAGE_KEY)).toBe(raw);
   });
 
