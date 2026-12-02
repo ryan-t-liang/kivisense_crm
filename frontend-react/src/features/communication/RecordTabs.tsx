@@ -43,6 +43,8 @@ export function RecordTabs({
   dataPanel,
   dataTitle,
   dataDescription,
+  extraTab,
+  extraTabs,
 }: {
   entityType: EntityType;
   entityId: string;
@@ -51,6 +53,8 @@ export function RecordTabs({
   dataPanel: ReactNode;
   dataTitle?: string;
   dataDescription?: string;
+  extraTab?: { value: string; label: string; content: ReactNode };
+  extraTabs?: Array<{ value: string; label: string; content: ReactNode }>;
 }) {
   const locale = useOptionalLanguage()?.locale ?? getActiveLocale();
   const labels =
@@ -86,13 +90,11 @@ export function RecordTabs({
         aria-label={locale === "en-US" ? "Record sections" : "记录分区"}
       >
         <TabsTrigger value="activity">{labels.activity}</TabsTrigger>
-        <TabsTrigger value="emails">{labels.emails}</TabsTrigger>
         <TabsTrigger value="comments">{labels.comments}</TabsTrigger>
         <TabsTrigger value="data">{labels.data}</TabsTrigger>
-        <TabsTrigger value="calls">{labels.calls}</TabsTrigger>
-        <TabsTrigger value="tasks">{labels.tasks}</TabsTrigger>
         <TabsTrigger value="notes">{labels.notes}</TabsTrigger>
         <TabsTrigger value="attachments">{labels.attachments}</TabsTrigger>
+        {[...(extraTab ? [extraTab] : []), ...(extraTabs || [])].map((tab) => <TabsTrigger key={tab.value} value={tab.value}>{translateText(tab.label)}</TabsTrigger>)}
       </TabsList>
       <TabsContent value="activity">
         <RecordPanel
@@ -101,9 +103,6 @@ export function RecordTabs({
         >
           <ActivityTimeline entityType={entityType} entityId={entityId} />
         </RecordPanel>
-      </TabsContent>
-      <TabsContent value="emails">
-        <Emails entityType={entityType} entityId={entityId} />
       </TabsContent>
       <TabsContent value="comments">
         <Comments entityType={entityType} entityId={entityId} />
@@ -116,27 +115,13 @@ export function RecordTabs({
           {dataPanel}
         </RecordPanel>
       </TabsContent>
-      <TabsContent value="calls">
-        <Calls
-          entityType={entityType}
-          entityId={entityId}
-          contactId={contactId}
-          distributorId={distributorId}
-        />
-      </TabsContent>
-      <TabsContent value="tasks">
-        <Tasks
-          entityType={entityType}
-          entityId={entityId}
-          distributorId={distributorId}
-        />
-      </TabsContent>
       <TabsContent value="notes">
         <EntityNotes entityType={entityType} entityId={entityId} />
       </TabsContent>
       <TabsContent value="attachments">
         <EntityAttachments entityType={entityType} entityId={entityId} />
       </TabsContent>
+      {[...(extraTab ? [extraTab] : []), ...(extraTabs || [])].map((tab) => <TabsContent key={tab.value} value={tab.value}>{tab.content}</TabsContent>)}
     </Tabs>
   );
 }

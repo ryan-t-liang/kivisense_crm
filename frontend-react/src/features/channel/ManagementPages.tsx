@@ -64,6 +64,7 @@ export function UsersPage() {
     { title: "Role", dataIndex: "role", render: (value: string) => <Tag>{value.replaceAll("_", " ")}</Tag> },
     { title: "Title", dataIndex: "title" },
     { title: "Distributor", dataIndex: "distributorId", render: (value: string) => state.distributors.find((item) => item.id === value)?.name },
+    { title: "状态", dataIndex: "status", render: (value: DemoUser["status"]) => <StatusTag value={value || "ACTIVE"} label={value === "INACTIVE" ? "INACTIVE" : "ACTIVE"} /> },
     { title: "操作", width: 150, render: (_: unknown, user: DemoUser) => <div className="table-row-actions"><Button size="small" onClick={() => setEditing(user)}>编辑</Button><Button size="small" type="danger" disabled={user.id === currentUser.id} onClick={() => Modal.confirm({ title: "删除用户？", content: `将删除 ${user.name}。仍被业务记录引用的用户不会被删除。`, okText: "删除", onOk: () => { deleteUser(user.id); } })}>删除</Button></div> },
   ];
   return <div className="page">
@@ -83,7 +84,7 @@ function UserModal({ user, currentUser, isHq, distributors, onClose, onCreate, o
   onUpdate: (userId: string, patch: Partial<DemoUser>) => void;
 }) {
   const defaultDistributorId = isHq ? distributors.find((item) => item.id !== "dist-hq")?.id || currentUser.distributorId : currentUser.distributorId;
-  const [form, setForm] = useState<Omit<DemoUser, "id">>(() => user ? { name: user.name, email: user.email, role: user.role, distributorId: user.distributorId, title: user.title, avatarColor: user.avatarColor } : { name: "", email: "", role: "DISTRIBUTOR_SALES", distributorId: defaultDistributorId, title: "", avatarColor: "green" });
+  const [form, setForm] = useState<Omit<DemoUser, "id">>(() => user ? { name: user.name, email: user.email, role: user.role, distributorId: user.distributorId, title: user.title, avatarColor: user.avatarColor, status: user.status || "ACTIVE", autoAddDefaultDealTeamOnCreate: user.autoAddDefaultDealTeamOnCreate, autoAddDefaultDealTeamOnTransfer: user.autoAddDefaultDealTeamOnTransfer } : { name: "", email: "", role: "DISTRIBUTOR_SALES", distributorId: defaultDistributorId, title: "", avatarColor: "green", status: "ACTIVE", autoAddDefaultDealTeamOnCreate: false, autoAddDefaultDealTeamOnTransfer: false });
   const roleOptions: UserRole[] = isHq ? ["HQ_ADMIN", "DISTRIBUTOR_MANAGER", "DISTRIBUTOR_SALES", "VIEWER"] : ["DISTRIBUTOR_MANAGER", "DISTRIBUTOR_SALES", "VIEWER"];
   const distributorOptions = distributors.filter((item) => isHq ? (form.role === "HQ_ADMIN" ? item.id === "dist-hq" : item.id !== "dist-hq") : item.id === currentUser.distributorId);
   const setRole = (role: UserRole) => setForm((current) => ({ ...current, role, distributorId: role === "HQ_ADMIN" ? "dist-hq" : current.distributorId === "dist-hq" ? defaultDistributorId : current.distributorId }));
@@ -95,6 +96,7 @@ function UserModal({ user, currentUser, isHq, distributors, onClose, onCreate, o
       <label>职位<Input value={form.title} onChange={(title) => setForm((current) => ({ ...current, title }))} /></label>
       <label>角色<Select value={form.role} onChange={(value) => setRole(String(value) as UserRole)} optionList={roleOptions.map((role) => ({ value: role, label: role.replaceAll("_", " ") }))} /></label>
       <label>所属分销商<Select value={form.distributorId} disabled={!isHq} onChange={(value) => setForm((current) => ({ ...current, distributorId: String(value) }))} optionList={distributorOptions.map((item) => ({ value: item.id, label: item.name }))} /></label>
+      <label>状态<Select value={form.status || "ACTIVE"} disabled={user?.id === currentUser.id} onChange={(value) => setForm((current) => ({ ...current, status: String(value) as DemoUser["status"] }))} optionList={[{ value: "ACTIVE", label: "ACTIVE" }, { value: "INACTIVE", label: "INACTIVE" }]} /></label>
     </div>
   </Modal>;
 }

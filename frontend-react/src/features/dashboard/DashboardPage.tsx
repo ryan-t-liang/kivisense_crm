@@ -28,6 +28,7 @@ import { PageHeader } from "@/components/CrmUi";
 import { useCrm } from "@/stores/crm-store";
 import { useMemberOperations } from "@/stores/member-operations-store";
 import type { MemberBrandScope } from "@/types/member-operations";
+import type { CustomerSubscriptionStatus, Deal, RenewalStage } from "@/types/crm";
 import { dateTime } from "@/utils/format";
 import { brandScopeLabels } from "@/utils/brand-display";
 import { DashboardPeriodPicker } from "./DashboardPeriodPicker";
@@ -77,6 +78,7 @@ const timeLabel = (now: number) =>
   `${shanghaiDate(now)} ${new Date(now + 8 * 3_600_000).toISOString().slice(11, 19)} UTC+08`;
 const clockLabel = (now: number) =>
   new Date(now + 8 * 3_600_000).toISOString().slice(11, 16);
+const durationLabel = (value: number | null) => value === null ? "暂不可统计" : value < 86_400_000 ? `${Math.max(1, Math.round(value / 3_600_000))} 小时` : `${Math.round(value / 86_400_000 * 10) / 10} 天`;
 
 type TrendChartSeries = {
   available: boolean;
@@ -206,6 +208,12 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [distributorId, setDistributorId] = useState("all");
   const [brand, setBrand] = useState<MemberBrandScope>("ALL");
+  const [productBrand, setProductBrand] = useState("");
+  const [productCategory, setProductCategory] = useState("");
+  const [productId, setProductId] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [subscriptionStatus, setSubscriptionStatus] = useState<CustomerSubscriptionStatus | "ALL">("ALL");
+  const [renewalStage, setRenewalStage] = useState<RenewalStage | "ALL">("ALL");
   const [now, setNow] = useState(Date.now);
   const [detail, setDetail] = useState<Detail | null>(null);
   const view =
@@ -222,9 +230,15 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
             actor: currentUser,
             distributorId: isHq ? distributorId : "all",
             brand,
+            productBrand,
+            productCategory,
+            productId,
+            planId,
+            subscriptionStatus,
+            renewalStage,
           })
         : null,
-    [state, memberState, period, currentUser, isHq, distributorId, brand],
+    [state, memberState, period, currentUser, isHq, distributorId, brand, productBrand, productCategory, productId, planId, subscriptionStatus, renewalStage],
   );
   useEffect(() => {
     setDetail(null);
@@ -237,6 +251,12 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
     custom,
     distributorId,
     brand,
+    productBrand,
+    productCategory,
+    productId,
+    planId,
+    subscriptionStatus,
+    renewalStage,
     now,
   ]);
   const title = view === "members" ? "会员运营概览" : "销售概览";
@@ -247,6 +267,10 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
         ?.name || "当前分销商";
   const memberScope =
     brand === "ALL" ? "全部授权品牌" : brandScopeLabels[brand];
+  const productBrands = [...new Set(state.products.map((item) => item.brand).filter(Boolean))].sort();
+  const productCategories = [...new Set(state.products.map((item) => item.category).filter(Boolean))].sort();
+  const filteredProducts = state.products.filter((item) => (!productBrand || item.brand === productBrand) && (!productCategory || item.category === productCategory));
+  const filteredPlans = state.products.filter((item) => !productId || item.id === productId).flatMap((item) => item.plans.map((plan) => ({ value: plan.id, label: `${item.name} / ${plan.name}` })));
   const open = (
     title: string,
     kind: RecordKind,
@@ -730,6 +754,71 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
       </Panel>
     );
   }
+  function stageAnalytics(s: DashboardSnapshot) {
+    const historyCoverage = s.deals.length ? ratio(s.stageHistoryCompleteDeals.length, s.deals.length) : "—";
+    const terminalTrendData = s.terminalTrend.map((bucket, index) => ({ label: bucket.label, index, won: bucket.won.length, lost: bucket.lost.length }));
+    return <>
+      <Panel title="商机阶段停留分析" note="当前商机与结构化 DealHistory；BASELINE 不作为阶段进入事件，历史不完整记录不进入平均值。">
+        <div className="overview-metrics three">
+          {metric("可计算阶段历史", "deal", s.stageHistoryCompleteDeals, "current", `覆盖 ${s.stageHistoryCompleteDeals.length}/${s.deals.length} 个可见商机`, historyCoverage, [{ label: "可计算", kind: "deal", rows: s.stageHistoryCompleteDeals }, { label: "历史不完整", kind: "deal", rows: s.stageHistoryIncompleteDeals }])}
+          {metric("历史不完整商机", "deal", s.stageHistoryIncompleteDeals, "current", "只有 BASELINE、缺少 CREATED 或缺少完整阶段事件")}
+          {metric("本期真实阶段事件", "history", s.terminalEventCohort.rows, "period", "仅 UPDATED 且 changedFields 包含 stage 的 WON / LOST 事件")}
+        </div>
+        <div className="dashboard-table-scroll mt-4"><table><thead><tr><th>阶段</th><th>当前商机</th><th>可计算阶段记录</th><th>平均停留时间</th></tr></thead><tbody>{s.stageDurations.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 当前商机`, "deal", row.current.map((item) => item.deal), "current", "当前阶段且具有可靠进入时间")}</td><td>{row.records.length}</td><td>{count(`${row.label} / 平均停留时间`, "deal", uniqueDeals(row.records.map((item) => item.deal)), "current", "仅结构化、非 BASELINE 阶段记录", durationLabel(row.averageMs))}</td></tr>)}</tbody></table></div>
+      </Panel>
+      <Panel title="本期赢单与输单事件" note="按真实阶段变更事件时间统计；不使用 expectedClose、updatedAt、lastActivityAt 或 Deal.createdAt。">
+        {s.terminalEventCohort.available && (s.wonEvents.length || s.lostEvents.length) ? <InteractiveTrendChart data={terminalTrendData} series={[{ key: "won", label: "进入 WON", color: "#087a4b", available: true }, { key: "lost", label: "进入 LOST", color: "#b54747", available: true }]} onPoint={(index, key) => { const bucket = s.terminalTrend[index]; if (bucket) open(`${key === "won" ? "赢单" : "输单"}事件 / ${bucket.label}`, "history", key === "won" ? bucket.won : bucket.lost, "period", "真实阶段变更事件"); }} /> : <Empty title="所选期间没有可靠的赢单或输单事件" description="历史不足不会回退使用当前阶段或预计结束日期。" />}
+      </Panel>
+      <Panel title="销售负责人分析" note="当前负责人归属；本期 WON / LOST 事件按商机当前负责人展示，不声称为事件发生时的历史归属。">
+        <div className="dashboard-table-scroll"><table><thead><tr><th>负责人</th><th>负责商机</th><th>进行中</th><th>本期赢单事件</th><th>本期输单事件</th><th>平均当前阶段停留</th><th>待处理任务</th></tr></thead><tbody>{s.ownerPerformance.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 负责商机`, "deal", row.deals, "current")}</td><td>{count(`${row.label} / 进行中`, "deal", row.open, "current")}</td><td>{count(`${row.label} / 赢单事件`, "history", row.wonEvents, "period")}</td><td>{count(`${row.label} / 输单事件`, "history", row.lostEvents, "period")}</td><td>{durationLabel(row.averageCurrentStageMs)}</td><td>{count(`${row.label} / 待处理任务`, "task", row.tasks, "current")}</td></tr>)}</tbody></table></div>
+      </Panel>
+    </>;
+  }
+  function productAnalytics(s: DashboardSnapshot) {
+    return <>
+      <Panel title="产品关联概览" note="当前授权商机；产品筛选仅作用于产品与订阅分析，不改变上方 Lead / Deal 总体 KPI。">
+        <div className="overview-metrics three">
+          {metric("已关联产品的商机", "deal", s.productLinkedDeals, "current", "按 Deal ID 去重")}
+          {metric("产品关联记录", "dealProduct", s.dealProducts, "current", "DealProduct 记录数；不可与商机数直接相加")}
+          {metric("已赢单产品关联", "dealProduct", s.dealProducts.filter((item) => s.deals.some((deal) => deal.id === item.dealId && deal.stage === "WON")), "current", "按 DealProduct 记录计数")}
+        </div>
+      </Panel>
+      <Panel title="产品表现分析" note="商机数按 Deal ID 去重；同一商机可出现在多个产品行，各行不可相加作为全局商机数。">
+        <div className="dashboard-table-scroll"><table><thead><tr><th>产品</th><th>关联记录</th><th>关联商机</th><th>进行中</th><th>已赢单</th><th>已输单</th></tr></thead><tbody>{s.productPerformance.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 产品关联`, "dealProduct", row.relations, "current")}</td><td>{count(`${row.label} / 关联商机`, "deal", row.deals, "current")}</td><td>{count(`${row.label} / 进行中`, "deal", row.open, "current")}</td><td>{count(`${row.label} / 已赢单`, "deal", row.won, "current")}</td><td>{count(`${row.label} / 已输单`, "deal", row.lost, "current")}</td></tr>)}</tbody></table></div>
+      </Panel>
+      <div className="dashboard-grid">
+        <Panel title="产品版本分析" note="Product + Plan 分组；未选择 Plan 的关系单列为待配置版本。"><div className="dashboard-table-scroll"><table><thead><tr><th>产品 / 版本</th><th>商机</th><th>进行中</th><th>赢单</th><th>输单</th></tr></thead><tbody>{s.planPerformance.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 商机`, "deal", row.deals, "current")}</td><td>{row.open.length}</td><td>{row.won.length}</td><td>{row.lost.length}</td></tr>)}</tbody></table></div></Panel>
+        <Panel title="Add-on 分析" note="按 Product ID + Capability ID 识别；不与旧 Deal.capabilityIds 重复统计。"><div className="dashboard-table-scroll"><table><thead><tr><th>产品 / Add-on</th><th>商机</th><th>进行中</th><th>赢单</th></tr></thead><tbody>{s.productAddons.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 商机`, "deal", row.deals, "current")}</td><td>{row.open.length}</td><td>{row.won.length}</td></tr>)}</tbody></table></div></Panel>
+      </div>
+      <Panel title="常见产品组合" note="按 Deal ID 聚合不同产品；默认展示前 10 个组合，低频组合仍可通过明细核对。">{s.productCombinations.length ? <div className="dashboard-table-scroll"><table><thead><tr><th>产品组合</th><th>商机数</th></tr></thead><tbody>{s.productCombinations.slice(0, 10).map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 商机`, "deal", row.deals, "current")}</td></tr>)}</tbody></table></div> : <Empty title="当前筛选下没有多产品组合" />}</Panel>
+    </>;
+  }
+  function subscriptionAnalytics(s: DashboardSnapshot) {
+    const statusRows = Object.fromEntries(s.subscriptionStatuses.map((item) => [item.key, item.rows]));
+    return <>
+      <Panel title="当前订阅概览" note="当前存量，不受日期筛选影响；状态互斥，ACTIVE 到期后按有效状态派生为 EXPIRED。">
+        <div className="overview-metrics three">
+          {metric("当前订阅总数", "subscription", s.subscriptions, "current", "当前产品与订阅筛选范围")}
+          {metric("当前有效订阅", "subscription", statusRows.ACTIVE || [], "current", "有效且未到期")}
+          {metric("暂停订阅", "subscription", statusRows.SUSPENDED || [], "current", "当前状态为 SUSPENDED")}
+          {metric("已到期订阅", "subscription", statusRows.EXPIRED || [], "current", "已存储或根据服务结束日期派生")}
+          {metric("已取消订阅", "subscription", statusRows.CANCELED || [], "current", "当前状态为 CANCELED")}
+          {metric("草稿订阅", "subscription", statusRows.DRAFT || [], "current", "尚未显式激活")}
+        </div>
+      </Panel>
+      <div className="dashboard-grid">
+        <Panel title="产品订阅分布" note="历史停用产品仍保留；无法解析产品单独列出。"><div className="dashboard-table-scroll"><table><thead><tr><th>产品</th><th>订阅</th><th>ACTIVE</th><th>SUSPENDED</th><th>EXPIRED</th></tr></thead><tbody>{s.subscriptionProducts.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 订阅`, "subscription", row.subscriptions, "current")}</td><td>{row.active.length}</td><td>{row.suspended.length}</td><td>{row.expired.length}</td></tr>)}</tbody></table></div></Panel>
+        <Panel title="产品版本订阅分布" note="按 Product + ProductPlan 分组。"><div className="dashboard-table-scroll"><table><thead><tr><th>产品 / 版本</th><th>订阅</th><th>ACTIVE</th><th>EXPIRED</th></tr></thead><tbody>{s.subscriptionPlans.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 订阅`, "subscription", row.subscriptions, "current")}</td><td>{row.active.length}</td><td>{row.expired.length}</td></tr>)}</tbody></table></div></Panel>
+      </div>
+      <Panel title="本期订阅激活趋势" note="仅使用真实 activatedAt；不使用 createdAt 或服务开始日期代替激活事件。">{s.activationCohort.available && s.activationCohort.rows.length ? <InteractiveTrendChart data={s.activationTrend.map((bucket, index) => ({ label: bucket.label, index, activations: bucket.subscriptions.length }))} series={[{ key: "activations", label: "激活订阅", color: "#087a4b", available: true }]} onPoint={(index) => { const bucket = s.activationTrend[index]; if (bucket) open(`订阅激活 / ${bucket.label}`, "subscription", bucket.subscriptions, "period", "真实 activatedAt"); }} /> : <Empty title="所选期间没有可靠的订阅激活事件" />}</Panel>
+      <Panel title="未来到期管理" note="仅当前有效且具有真实服务结束日期的订阅；30 / 60 / 90 天为互斥区间，不重复累计。"><div className="overview-metrics three">{s.expiryBands.map((band) => metric(`${band.label}到期`, "subscription", band.rows, "current", `${band.label}互斥区间`))}</div></Panel>
+      <div className="dashboard-grid">
+        {distribution("续费阶段", s.renewalStages, "subscription", "current", "Subscription Status 与 RenewalStage 分开统计。")}
+        <Panel title="Deal 到订阅转化" note="按来源 DealProduct ID 去重；手工创建且无来源 Deal 的订阅不纳入。"><div className="overview-metrics two">{metric("已赢单商机", "deal", s.dealToSubscription.wonDeals, "current", "当前阶段为 WON")}{metric("赢单 DealProduct", "dealProduct", s.dealToSubscription.wonDealProducts, "current", "按 DealProduct ID")}{metric("已生成来源订阅", "subscription", s.dealToSubscription.sourcedSubscriptions, "current", "具有 sourceDealId 与 sourceDealProductId")}{metric("已激活来源订阅", "subscription", s.dealToSubscription.activeSubscriptions, "current", "来源订阅且当前有效")}{metric("尚未生成订阅", "dealProduct", s.dealToSubscription.missingDealProducts, "current", "赢单 DealProduct 中尚无来源订阅")}</div></Panel>
+      </div>
+    </>;
+  }
+  const uniqueDeals = (rows: Deal[]) => [...new Map(rows.map((row) => [row.id, row])).values()];
   function salesView(s: DashboardSnapshot) {
     const won = s.outcomes.find((group) => group.key === "WON")!.rows,
       lost = s.outcomes.find((group) => group.key === "LOST")!.rows;
@@ -884,6 +973,18 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
             </div>
           </Panel>
         </details>
+        <section className="dashboard-analysis-section" aria-labelledby="sales-performance-heading">
+          <header><span>01</span><div><h2 id="sales-performance-heading">销售分析</h2><p>阶段效率、真实赢输单事件与负责人当前归属</p></div></header>
+          {stageAnalytics(s)}
+        </section>
+        <section className="dashboard-analysis-section" aria-labelledby="product-performance-heading">
+          <header><span>02</span><div><h2 id="product-performance-heading">产品分析</h2><p>基于 DealProduct 的产品、版本、Add-on 与组合结构</p></div></header>
+          {productAnalytics(s)}
+        </section>
+        <section className="dashboard-analysis-section" aria-labelledby="subscription-performance-heading">
+          <header><span>03</span><div><h2 id="subscription-performance-heading">订阅分析</h2><p>客户订阅生命周期、到期、续费与赢单转订阅</p></div></header>
+          {subscriptionAnalytics(s)}
+        </section>
       </>
     );
   }
@@ -1161,6 +1262,14 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
                 ]}
               />
             )}
+            {view === "sales" && <>
+              <Select aria-label="产品品牌" value={productBrand} onChange={(value) => { setProductBrand(String(value)); setProductId(""); setPlanId(""); }} optionList={[{ value: "", label: "全部产品品牌" }, ...productBrands.map((value) => ({ value, label: value }))]} />
+              <Select aria-label="产品分类" value={productCategory} onChange={(value) => { setProductCategory(String(value)); setProductId(""); setPlanId(""); }} optionList={[{ value: "", label: "全部产品分类" }, ...productCategories.map((value) => ({ value, label: value }))]} />
+              <Select aria-label="产品" value={productId} onChange={(value) => { setProductId(String(value)); setPlanId(""); }} optionList={[{ value: "", label: "全部产品" }, ...filteredProducts.map((item) => ({ value: item.id, label: item.name }))]} />
+              <Select aria-label="产品版本" value={planId} onChange={(value) => setPlanId(String(value))} optionList={[{ value: "", label: "全部产品版本" }, ...filteredPlans]} />
+              <Select aria-label="订阅状态" value={subscriptionStatus} onChange={(value) => setSubscriptionStatus(String(value) as CustomerSubscriptionStatus | "ALL")} optionList={[{ value: "ALL", label: "全部订阅状态" }, ...["DRAFT", "ACTIVE", "SUSPENDED", "EXPIRED", "CANCELED"].map((value) => ({ value, label: value }))]} />
+              <Select aria-label="续费阶段" value={renewalStage} onChange={(value) => setRenewalStage(String(value) as RenewalStage | "ALL")} optionList={[{ value: "ALL", label: "全部续费阶段" }, { value: "NOT_STARTED", label: "未开始" }, { value: "CONTACTED", label: "已联系" }, { value: "PROPOSAL", label: "已提案" }, { value: "RENEWED", label: "已续费" }, { value: "NOT_RENEWING", label: "不续费" }]} />
+            </>}
             {view === "members" && isHq && (
               <Select
                 aria-labelledby="dashboard-brand-label"
@@ -1262,6 +1371,10 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
                         render: (_: unknown, row: DashboardRecord) =>
                           "stage" in row
                             ? stageLabels[row.stage] || "未知阶段"
+                            : "productId" in row && "planId" in row && "dealId" in row
+                              ? `DealProduct · ${row.planId || "待配置版本"}`
+                              : "productId" in row && "planId" in row
+                                ? `Subscription · ${row.status}`
                             : "status" in row
                               ? leadLabels[row.status] || row.status
                               : "hq_sync_status" in row

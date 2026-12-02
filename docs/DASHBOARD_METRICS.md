@@ -1,4 +1,4 @@
-# 数据概览 V1 指标口径
+# 数据概览指标口径
 
 基线：2026-09-17；纯前端，Kivisense 销售演示与 Sowind 会员演示是两套企业数据。仅并列展示，不合并客户、线索、转化或企业总量。业务动作、两个 Store 和原 LocalStorage 键不变。
 
@@ -99,4 +99,44 @@ Distributor Performance 明确标记为“当前存量，截至当前”，不�
 
 ## 缺少业务来源而未实现
 
-本期实际成交数 / 真实成交事件胜率、历史连续转化漏斗、曾经Qualified、阶段停留天数、过去在途快照、同比环比、营销效果/ROI、活跃会员/复购/付费会员、等待跟进意向、会员完整率、Add-on跨产品兴趣归因。以上均未显示为0，不新增金额或后端字段迁就概览。
+历史连续转化漏斗、曾经 Qualified、过去在途快照、事件发生时 Owner 归属、同比环比、营销效果/ROI、活跃会员/复购/付费会员、等待跟进意向、会员完整率、Add-on 跨产品兴趣归因。以上均未显示为0，不新增金额或后端字段迁就概览。
+
+## Sales / Product / Subscription Analytics 增量
+
+### 销售阶段与事件
+
+- 阶段停留只读取结构化 `DealHistory`。`BASELINE` 没有真实进入时间，不进入时长或平均值；缺少 `CREATED` 或完整阶段链的 Deal 单列为历史不完整。
+- 阶段平均停留时间以可计算的阶段记录为分母，同时展示可计算 Deal 数和覆盖率；不使用 `Deal.createdAt`、`updatedAt`、`lastActivityAt` 或 `expectedClose` 补造历史。
+- 本期 WON / LOST 只统计 `recordType=UPDATED`、`changedFields` 包含 `stage` 且事件时间在所选期的记录。
+- 负责人分析以当前 Owner 归属展示当前商机和任务；WON / LOST 事件也按商机当前 Owner 分组，并明确不是事件发生时的历史归属。
+
+### 产品分析
+
+- 产品关联记录数为 `DealProduct` 数量；关联商机数按 Deal ID 去重，两者不可混用。
+- Product 行内按 Deal ID 去重，同一 Deal 的多个 Product 可分别进入不同产品行，因此产品行之间不可求和作为集团商机总数。
+- ProductPlan 按 Product ID + Plan ID 分组，`planId=null` 单列“待配置版本”，不猜默认版本。
+- Add-on 使用 Product ID + Capability ID；已经存在 DealProduct 时不再读取旧 `Deal.capabilityIds` 重复统计。
+- 产品组合按 Deal ID 聚合不同 Product ID，默认展示前 10 个组合。历史停用或无法解析的产品关系不会静默丢弃。
+- 产品品牌、分类、产品和版本筛选只作用于产品与订阅分析，不改变原有 Lead、Deal、趋势或阶段 KPI。
+
+### 订阅分析
+
+- 当前状态使用 DRAFT / ACTIVE / SUSPENDED / EXPIRED / CANCELED 互斥分类；ACTIVE 且服务结束日期早于查看时刻时按有效状态派生为 EXPIRED。
+- 产品和版本订阅分布保留历史 Product/Plan 引用；停用产品不从历史统计中消失。
+- 本期激活趋势只使用 `activatedAt`。缺少激活时间的订阅不以 `createdAt` 或 `startedAt` 代替。
+- 到期管理仅统计当前有效、具有真实 `expiresAt` 且尚未到期的订阅：未来 30 天、31–60 天、61–90 天为互斥区间。永久或缺结束日期的订阅不进入。
+- RenewalStage 与 Subscription Status 分开统计，不创建新阶段。
+- Deal 到订阅转化只认 `sourceDealId + sourceDealProductId`，以 DealProduct ID 去重；手工订阅不进入，重复生成不会增加数量。
+
+### 筛选、权限与下钻
+
+授权范围先于分销商、产品和订阅筛选。HQ 和分销商角色沿用销售 Store 的现有可见分销商范围；产品目录共享不代表跨分销商订阅可见。所有 KPI、表格和趋势点把同一筛选后的原始记录数组交给既有 SideSheet，分页只影响展示，不改变总量。
+
+Dashboard 继续只分析数量、进度、产品结构与订阅生命周期。`ProductPlan.unitPrice`、Deal/DealProduct/Subscription 金额、Discount、Revenue、ARR、MRR、Pipeline Amount 与 Weighted Forecast 均不进入页面或下钻。
+
+### 当前未实现
+
+- 没有可靠历史 Owner 快照，因此不提供事件发生时 Owner 绩效。
+- 没有阶段 SLA 配置，因此不擅自定义“超过合理跟进周期”；页面提供阶段停留排序和平均值供经理判断。
+- 没有历史在途快照，因此不提供过去某日 Pipeline 存量。
+- 不提供金额、收入、预测、同比环比或 ROI 分析。

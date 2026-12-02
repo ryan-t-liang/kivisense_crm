@@ -3,7 +3,7 @@ import { createDemoState } from "@/mock/demo-data";
 import { createMemberOperationsDemoState } from "@/mock/member-demo-data";
 import { readBrandPhone, readIntentPhone } from "@/features/member-operations/sowind-read";
 import { association, buildDashboard, cohort, confirmedConversions, dateBuckets, dayStart, hqCategory, parseCreatedAt, ratio, resolveRange, shanghaiDate, type DashboardQuery } from "./dashboard-model";
-import type { Deal, Lead } from "@/types/crm";
+import type { CustomerSubscription, Deal, DealHistory, DealProduct, Lead } from "@/types/crm";
 import type { SowindBrandUser, SowindPurchaseIntent } from "@/types/member-operations";
 
 const now = Date.parse("2026-09-17T06:00:00Z");
@@ -151,5 +151,45 @@ describe("Dashboard Sowind boundaries and permissions", () => {
   });
   it("new member records never change sales metrics or sales records", () => {
     const f = fixture(); f.sales.leads = [f.lead("sales")]; const before = f.snapshot(); f.members.brandUsers = [f.user("member")]; f.members.purchaseIntents = [f.intent("intent")]; expect(f.snapshot().leadCohort).toEqual(before.leadCohort); expect(f.snapshot().dealCohort).toEqual(before.dealCohort);
+  });
+});
+
+describe("Dashboard sales, product and subscription analytics", () => {
+  it("uses only structured non-baseline stage events for duration and Won/Lost period events", () => {
+    const f = fixture(); const deal = f.deal("history", { stage: "WON" }); f.sales.deals = [deal];
+    const base = { dealId: deal.id, probability: 20, closeDate: deal.expectedClose, createdById: null, changeSetId: "change", sequence: 1, changedFields: [] };
+    f.sales.dealHistories = [
+      { ...base, id: "baseline", stage: "DISCOVERY", recordType: "BASELINE", createdAt: "2026-09-10T00:00:00.000Z" },
+      { ...base, id: "won", stage: "WON", probability: 100, recordType: "UPDATED", changedFields: ["stage"], sequence: 2, createdAt: "2026-09-16T00:00:00.000Z" },
+    ] as DealHistory[];
+    const incomplete = f.snapshot(); expect(incomplete.stageHistoryCompleteDeals).toEqual([]); expect(incomplete.wonEvents.map((item) => item.id)).toEqual(["won"]);
+    f.sales.dealHistories![0] = { ...f.sales.dealHistories![0], id: "created", recordType: "CREATED", createdAt: "2026-09-10T00:00:00.000Z" };
+    const complete = f.snapshot(); expect(complete.stageHistoryCompleteDeals.map((item) => item.id)).toEqual([deal.id]); expect(complete.stageDurationRecords.length).toBeGreaterThan(0);
+  });
+
+  it("counts DealProduct records separately from unique Deals and preserves plan-less rows", () => {
+    const f = fixture(); const product = f.sales.products[0]; const plan = product.plans[0]; const deals = [f.deal("one", { productId: product.id }), f.deal("two", { productId: product.id, stage: "WON" })]; f.sales.deals = deals;
+    f.sales.dealProducts = [
+      { id: "dp-1", dealId: "one", productId: product.id, planId: plan.id, capabilityIds: product.capabilities.slice(0, 1).map((item) => item.id), createdById: null, createdAt: created, updatedById: null, updatedAt: created },
+      { id: "dp-2", dealId: "one", productId: product.id, planId: null, capabilityIds: [], createdById: null, createdAt: created, updatedById: null, updatedAt: created },
+      { id: "dp-3", dealId: "two", productId: product.id, planId: plan.id, capabilityIds: [], createdById: null, createdAt: created, updatedById: null, updatedAt: created },
+    ] as DealProduct[];
+    f.sales.leads = [f.lead("lead")]; const all = f.snapshot(); expect(all.dealProducts).toHaveLength(3); expect(all.productLinkedDeals).toHaveLength(2); expect(all.productPerformance[0].won).toHaveLength(1); expect(all.planPerformance.some((item) => item.key.endsWith(":UNCONFIGURED"))).toBe(true);
+    const filtered = f.snapshot({ productId: f.sales.products[1].id }); expect(filtered.dealProducts).toEqual([]); expect(filtered.leadCohort).toEqual(all.leadCohort); expect(filtered.dealCohort).toEqual(all.dealCohort);
+  });
+
+  it("keeps subscription status mutually exclusive, activation event-based, and expiry bands non-overlapping", () => {
+    const f = fixture(); const product = f.sales.products[0]; const plan = product.plans[0]; const template = createDemoState().customerSubscriptions![0];
+    const subscription = (id: string, patch: Partial<CustomerSubscription> = {}): CustomerSubscription => ({ ...template, id, productId: product.id, planId: plan.id, distributorId: "dist-cn", status: "ACTIVE", renewalStage: "NOT_STARTED", createdAt: created, lastActivityAt: created, startedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2026-09-27T06:00:00.000Z", activatedAt: "2026-09-16T00:00:00.000Z", ...patch });
+    f.sales.customerSubscriptions = [subscription("active"), subscription("suspended", { status: "SUSPENDED" }), subscription("expired", { expiresAt: "2026-09-01T00:00:00.000Z" }), subscription("draft", { status: "DRAFT", startedAt: undefined, expiresAt: undefined, activatedAt: null })];
+    const s = f.snapshot(); expect(s.subscriptionStatuses.map((item) => item.rows.length)).toEqual([1, 1, 1, 1, 0]); expect(s.activationCohort.rows.map((item) => item.id).sort()).toEqual(["active", "expired", "suspended"]); expect(s.expiryBands.map((item) => item.rows.map((row) => row.id))).toEqual([["active"], [], []]);
+    expect(new Set(s.expiryBands.flatMap((item) => item.rows.map((row) => row.id))).size).toBe(s.expiryBands.flatMap((item) => item.rows).length);
+  });
+
+  it("counts Deal-to-subscription conversion only through source DealProduct IDs", () => {
+    const f = fixture(); const product = f.sales.products[0]; const plan = product.plans[0]; const deal = f.deal("won", { stage: "WON", productId: product.id }); f.sales.deals = [deal];
+    f.sales.dealProducts = [{ id: "dp", dealId: deal.id, productId: product.id, planId: plan.id, capabilityIds: [], createdById: null, createdAt: created, updatedById: null, updatedAt: created }];
+    const template = createDemoState().customerSubscriptions![0]; f.sales.customerSubscriptions = [{ ...template, id: "manual", distributorId: "dist-cn", productId: product.id, planId: plan.id, sourceDealId: undefined, sourceDealProductId: undefined }, { ...template, id: "sourced", distributorId: "dist-cn", productId: product.id, planId: plan.id, sourceDealId: deal.id, sourceDealProductId: "dp", status: "DRAFT" }];
+    const s = f.snapshot(); expect(s.dealToSubscription.wonDealProducts).toHaveLength(1); expect(s.dealToSubscription.sourcedSubscriptions.map((item) => item.id)).toEqual(["sourced"]); expect(s.dealToSubscription.missingDealProducts).toEqual([]);
   });
 });

@@ -205,7 +205,7 @@ export function AppShell({
                 setCurrentUser(String(value));
                 if (selected?.role !== "HQ_ADMIN" && isMemberWorkspace) navigate("dashboard");
               }}
-              optionList={state.users.map((user) => ({
+              optionList={state.users.filter((user) => user.status !== "INACTIVE").map((user) => ({
                 value: user.id,
                 label: `${user.name} · ${user.title}`,
               }))}

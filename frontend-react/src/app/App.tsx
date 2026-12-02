@@ -38,7 +38,7 @@ export function App() {
     if (section === "login") window.location.hash = "dashboard";
   };
   const logout = () => { clearDemoAuthSession(); setAuthSession(null); window.location.hash = "login"; };
-  if (!authSession || section === "login") return <LoginPage users={state.users} initialUserId={authSession?.userId ?? currentUser.id} onLogin={login} />;
+  if (!authSession || section === "login") return <LoginPage users={state.users.filter((user) => user.status !== "INACTIVE")} initialUserId={authSession?.userId ?? currentUser.id} onLogin={login} />;
   // A separate existing staff surface, never rendered inside CRM navigation.
   if (section === "redemption" || section === "marketing" && id === "redemption") return <MarketingRedemptionSurface code={route.split("/").slice(section === "redemption" ? 1 : 2).join("/")} />;
   const scopedDetailRows = section === "leads" ? state.leads : section === "deals" ? state.deals : section === "contacts" ? state.contacts : section === "organizations" ? state.organizations : null;

@@ -62,6 +62,7 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { dealStageLabels, leadStatusLabels, useCrm } from "@/stores/crm-store";
 import {
+  contactHasActiveOrganization,
   getAssignableOwnersForDistributor,
   ordinaryLeadStatuses,
 } from "@/stores/crm-model";
@@ -632,10 +633,10 @@ function CreateLeadSheet({
   );
   const contactPool = scopedContacts.filter(
     (item) =>
-      item.distributorId === form.distributorId &&
+      (isHq || item.distributorId === form.distributorId) &&
       (subjectType === "PERSONAL"
         ? !item.organizationId
-        : item.organizationId === form.organizationId),
+        : Boolean(form.organizationId && contactHasActiveOrganization(state, item.id, form.organizationId))),
   );
   const normalizedQuery = contactQuery.trim().toLowerCase();
   const matchingContacts = normalizedQuery
@@ -1545,7 +1546,7 @@ function LeadEditSheet({
   onClose: () => void;
   onSave: (patch: Partial<Lead>) => void;
 }) {
-  const { state } = useCrm();
+  const { state, isHq } = useCrm();
   const organizations = state.organizations.filter(
     (item) => item.distributorId === lead.distributorId,
   );
@@ -1594,9 +1595,9 @@ function LeadEditSheet({
   };
   const contacts = state.contacts.filter(
     (item) =>
-      item.distributorId === lead.distributorId &&
+      (isHq || item.distributorId === lead.distributorId) &&
       (subjectType === "PERSONAL" ||
-        item.organizationId === form.organizationId),
+        Boolean(form.organizationId && contactHasActiveOrganization(state, item.id, form.organizationId))),
   );
   return (
     <FormSideSheet
@@ -1823,7 +1824,7 @@ function ConvertLeadModal({
   visible: boolean;
   onClose: () => void;
 }) {
-  const { state, convertLead } = useCrm();
+  const { state, convertLead, isHq } = useCrm();
   const initialProductId =
     state.products.find(
       (item) =>
@@ -1876,8 +1877,8 @@ function ConvertLeadModal({
   };
   const contactOptions = state.contacts.filter(
     (item) =>
-      item.distributorId === lead.distributorId &&
-      (!form.organizationId || item.organizationId === form.organizationId),
+      (isHq || item.distributorId === lead.distributorId) &&
+      (!form.organizationId || contactHasActiveOrganization(state, item.id, form.organizationId)),
   );
   const nameInvalid = submitted && !form.name.trim();
   const contactInvalid = submitted && !form.primaryContactId;

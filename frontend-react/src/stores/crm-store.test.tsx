@@ -11,7 +11,7 @@ let mounted: Root; let host: HTMLDivElement; let store: CrmStore;
 const fixture = () => {
   const state = createDemoState();
   state.leads = [{ ...state.leads[0], id: "provider-qualified", status: "QUALIFIED", convertedDealId: undefined }];
-  state.deals = []; state.tasks = [];
+  state.deals = []; state.dealProducts = []; state.dealContactRoles = []; state.customerSubscriptions = []; state.tasks = [];
   return state;
 };
 function Probe() { store = useCrm(); return null; }
@@ -96,6 +96,26 @@ describe("Sales Store action guards use the real live provider", () => {
       expect(store.addProduct({ name: undefined, description: "", status: "ACTIVE", capabilities: [] } as unknown as typeof state.products[0])).toBe(false);
     });
     expect(localStorage.getItem(SALES_STORAGE_KEY)).toBe(raw); expect(store.state.products).toHaveLength(state.products.length);
+  });
+  it("Deal Product actions persist atomically through the live provider", async () => {
+    const state = fixture(); await mount(state); let deal!: ReturnType<typeof store.convertLead>; await act(async () => { deal = store.convertLead(state.leads[0].id, input(state)); }); const product = state.products.find((item) => item.id !== deal.productId)!; const plan = product.plans.find((item) => item.status === "ACTIVE")!;
+    let createdId = "";
+    await act(async () => { const records = store.addDealProducts(deal.id, [{ productId: product.id, planId: plan.id, capabilityIds: [] }]); createdId = records[0].id; });
+    expect(store.getDealProducts(deal.id).some((item) => item.id === createdId && item.planId === plan.id)).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SALES_STORAGE_KEY)!).dealProducts.some((item: { id: string }) => item.id === createdId)).toBe(true);
+    await act(async () => { expect(store.removeDealProduct(createdId)).toBe(true); });
+    expect(store.getDealProducts(deal.id).some((item) => item.id === createdId)).toBe(false);
+  });
+  it("persists idempotent subscription drafts and explicit activation through the live provider", async () => {
+    const state = fixture(); await mount(state); let deal!: ReturnType<typeof store.convertLead>;
+    await act(async () => { deal = store.convertLead(state.leads[0].id, input(state)); });
+    const relation = store.getDealProducts(deal.id)[0]; const product = state.products.find((item) => item.id === relation.productId)!; const plan = product.plans.find((item) => item.status === "ACTIVE")!;
+    await act(async () => { expect(store.updateDealProduct(relation.id, { planId: plan.id, capabilityIds: product.capabilities.slice(0, 1).map((item) => item.id) })).toBe(true); expect(store.updateDeal(deal.id, { stage: "WON" })).toBe(true); });
+    let draftId = "";
+    await act(async () => { const first = store.createSubscriptionDraftsFromDeal(deal.id); draftId = first[0].id; expect(store.createSubscriptionDraftsFromDeal(deal.id)).toEqual([]); });
+    expect(store.selectSubscriptionsByDealId(deal.id)).toEqual([expect.objectContaining({ id: draftId, status: "DRAFT", sourceDealProductId: relation.id })]);
+    await act(async () => { expect(store.updateCustomerSubscription(draftId, { startedAt: "2026-10-01T00:00:00.000Z", expiresAt: "2027-10-01T00:00:00.000Z" })).toBe(true); expect(store.activateCustomerSubscription(draftId).status).toBe("ACTIVE"); });
+    const persisted = JSON.parse(localStorage.getItem(SALES_STORAGE_KEY)!) as CrmState; expect(persisted.customerSubscriptions?.find((item) => item.id === draftId)).toMatchObject({ status: "ACTIVE", activatedById: state.currentUserId });
   });
   it("Note updates whitelist title/body and ignore runtime attempts to change identity or scope", async () => {
     const state = fixture(); state.currentUserId = "user-jason";
