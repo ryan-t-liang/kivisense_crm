@@ -81,6 +81,15 @@
   border-radius: 2px;
   background: var(--crm-brand);
 }
+.crm-sidebar-group .crm-sidebar-submenu {
+  height: 30px;
+  padding-left: 31px;
+  font-size: 11.5px;
+}
+.crm-sidebar-group .crm-sidebar-submenu svg {
+  width: 14px;
+  height: 14px;
+}
 .crm-sidebar-group [data-sidebar="menu-badge"] {
   color: var(--crm-text-3);
   font-size: 9.5px;
@@ -191,9 +200,6 @@
   background: var(--crm-brand-soft);
   font-size: 10px;
   font-weight: 650;
-}
-.demo-user-select {
-  width: 210px;
 }
 .user-menu {
   height: 42px !important;
@@ -400,9 +406,6 @@
   }
 }
 @media (max-width: 760px) {
-  .demo-user-select {
-    display: none;
-  }
   .topbar .language-toggle > svg,
   .topbar .language-toggle > span {
     display: none;

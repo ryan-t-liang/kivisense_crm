@@ -8,6 +8,7 @@ import { calculateDealStageDuration, ensureDealHistoryBaselineState, getDealFiel
 import { addProductState, getProductAudits, updateProductState } from "./crm-model";
 import { addDealProductsState, removeDealProductState, selectDealProductDetails, selectDealProducts, updateDealProductState } from "./crm-model";
 import { activateCustomerSubscriptionState, cancelCustomerSubscriptionDraftState, createSubscriptionDraftsFromDealState, effectiveCustomerSubscriptionStatus, previewSubscriptionDraftsFromDeal, selectSubscriptionsByDealId, selectSubscriptionsByOrganizationId, selectSubscriptionsByProductId, suggestedSubscriptionEndDate, suspendCustomerSubscriptionState } from "./crm-model";
+import { addLeadWithOrganizationAndContactState } from "./crm-model";
 import type { CrmState, CrmTask, DealStage, Lead, LeadStatus } from "@/types/crm";
 
 function fixture() {
@@ -24,6 +25,16 @@ function expectCode(action: () => unknown, code: string) { try { action(); throw
 function converted() { const f = fixture(); return { ...f, ...convertLeadState(f.state, f.lead.id, f.input, f.context) }; }
 
 describe("Sales core integrity: model actions", () => {
+  it("atomically creates an Organization with address, its first Contact, and Lead", () => {
+    const state = createDemoState(); const context = fixture().context; state.currentUserId = "user-kivisense-sales";
+    const result = addLeadWithOrganizationAndContactState(state, { name: "New HQ account", description: "New HQ account", contactId: "", productInterest: [state.products[0].name], status: "NEW", ownerId: "user-kivisense-sales", distributorId: "dist-hq", source: "Website" }, { name: "Acme Global", industry: "Technology", country: "China", address: "100 Century Avenue, Shanghai", ownerId: "user-kivisense-sales", distributorId: "dist-hq" }, { name: "Alex Chen", jobTitle: "Director", email: "alex@example.com", phone: "13800138000", linkedin: "", whatsapp: "", wechat: "", country: "China", notes: "", ownerId: "user-kivisense-sales", distributorId: "dist-hq" }, context);
+    const organization = result.state.organizations.find((item) => item.name === "Acme Global")!;
+    const contact = result.state.contacts.find((item) => item.email === "alex@example.com")!;
+    expect(organization.address).toBe("100 Century Avenue, Shanghai");
+    expect(contact.organizationId).toBe(organization.id);
+    expect(result.record).toMatchObject({ organizationId: organization.id, contactId: contact.id, ownerId: "user-kivisense-sales", distributorId: "dist-hq" });
+    expect(validCrmState(result.state)).toBe(true);
+  });
   it("keeps the canonical demo state structurally valid", () => { const state = createDemoState(); expect(state.dealContactRoles?.every((role) => state.deals.some((deal) => deal.id === role.dealId))).toBe(true); expect(state.dealContactRoles?.every((role) => state.contacts.some((contact) => contact.id === role.contactId))).toBe(true); expect(state.deals.every((deal) => state.dealContactRoles?.find((role) => role.dealId === deal.id && role.isPrimary)?.contactId === deal.primaryContactId)).toBe(true); expect(validCrmState(state)).toBe(true); });
   it("converts QUALIFIED with all four invariants and one activity for each side", () => {
     const f = fixture(); const result = convertLeadState(f.state, f.lead.id, f.input, f.context);
@@ -555,24 +566,24 @@ describe("Account Team model", () => {
     const applied = applyOrganizationOwnerDefaultTeamState(defaults.state, organization.id, context); expect(getOrganizationTeamMembers(applied.state)).toContainEqual(expect.objectContaining({ organizationId: organization.id, userId: "user-lina", contactAccessLevel: "READ" }));
     const changed = updateUserDefaultOrganizationTeamMemberState(applied.state, defaults.record.id, { dealAccessLevel: "EDIT" }, context); expect(previewDefaultOrganizationTeam(changed, [organization.id], "user-jason").updates).toHaveLength(1);
   });
-  it("auto-applies defaults on organization creation and keeps legacy storage valid", () => {
+  it("does not auto-apply legacy default teams on organization creation and keeps legacy storage valid", () => {
     let state = createDemoState(); const context = fixture().context; state.currentUserId = "user-jason"; const role = getSalesTeamRoles(state).find((item) => !item.isSystem)!;
     state = addUserDefaultOrganizationTeamMemberState(state, "user-jason", { userId: "user-lina", teamRoleId: role.id, organizationAccessLevel: "READ", contactAccessLevel: "NONE", dealAccessLevel: "EDIT" }, context).state;
     state = updateMyDefaultOrganizationTeamSettingsState(state, true); state.currentUserId = "user-ryan";
     const created = addOrganizationState(state, { name: "Auto Team Account", industry: "Technology", country: "China", ownerId: "user-jason", distributorId: "dist-cn" }, context);
-    expect(getOrganizationTeamMembers(created.state)).toContainEqual(expect.objectContaining({ organizationId: created.record.id, userId: "user-lina" }));
+    expect(getOrganizationTeamMembers(created.state).filter((item) => item.organizationId === created.record.id)).toEqual([]);
     delete created.state.organizationTeamMembers; delete created.state.userDefaultOrganizationTeamMembers; created.state.users.forEach((user) => { delete user.autoAddDefaultOrganizationTeam; });
     expect(validCrmState(created.state)).toBe(true);
   });
-  it("preserves ordinary members and applies the new owner's defaults on owner transfer", () => {
+  it("removes the new owner from ordinary members without auto-applying a default team", () => {
     let state = createDemoState(); const context = fixture().context; const organization = state.organizations.find((item) => item.distributorId === "dist-cn" && item.ownerId === "user-jason")!; const role = getSalesTeamRoles(state).find((item) => !item.isSystem)!;
     state = addOrganizationTeamMembersState(state, organization.id, [{ userId: "user-lina", teamRoleId: role.id, organizationAccessLevel: "READ", contactAccessLevel: "NONE", dealAccessLevel: "READ" }], context).state;
     state.currentUserId = "user-lina"; state = addUserDefaultOrganizationTeamMemberState(state, "user-lina", { userId: "user-ryan", teamRoleId: role.id, organizationAccessLevel: "READ", contactAccessLevel: "EDIT", dealAccessLevel: "EDIT" }, context).state; state = updateMyDefaultOrganizationTeamSettingsState(state, true); state.currentUserId = "user-ryan";
     const transferred = updateOrganizationState(state, organization.id, { ownerId: "user-lina" }, context);
-    expect(getOrganizationTeamMembers(transferred).some((item) => item.organizationId === organization.id && item.userId === "user-ryan")).toBe(true);
+    expect(getOrganizationTeamMembers(transferred).some((item) => item.organizationId === organization.id && item.userId === "user-ryan")).toBe(false);
     expect(getOrganizationTeamMembers(transferred).some((item) => item.organizationId === organization.id && item.userId === "user-lina")).toBe(false);
     expect(transferred.activities.some((item) => item.title === "企业负责人已变更")).toBe(true);
-    expect(transferred.activities.some((item) => item.title === "默认企业客户团队已应用")).toBe(true);
+    expect(transferred.activities.some((item) => item.title === "默认企业客户团队已应用")).toBe(false);
   });
 });
 

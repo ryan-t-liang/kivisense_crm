@@ -669,7 +669,6 @@ export function addOrganizationState(state: CrmState, input: Omit<Organization, 
   assertOrganizationParent(state, undefined, input.distributorId, input.parentOrganizationId);
   const organization: Organization = { ...input, id: context.id("org"), lastActivityAt: context.now };
   let nextState: CrmState = { ...state, organizations: [organization, ...state.organizations], organizationTeamMembers: getOrganizationTeamMembers(state), userDefaultOrganizationTeamMembers: getUserDefaultOrganizationTeamMembers(state), salesTeamRoles: getSalesTeamRoles(state) };
-  if (state.users.find((user) => user.id === organization.ownerId)?.autoAddDefaultOrganizationTeam) nextState = applyDefaultOrganizationTeamUnchecked(nextState, [organization.id], organization.ownerId, context).state;
   return { state: nextState, record: organization };
 }
 export function updateOrganizationState(state: CrmState, organizationId: string, patch: Partial<Organization>, context: MutationContext) {
@@ -696,7 +695,6 @@ export function updateOrganizationState(state: CrmState, organizationId: string,
     organizationTeamMembers: getOrganizationTeamMembers(state).filter((item) => !(ownerChanged && item.organizationId === organizationId && item.userId === next.ownerId)),
     activities: [activityFor(state, context, "ORGANIZATION", organizationId, "SYSTEM", parentChanged ? "组织关系已变更" : "Organization updated", parentChanged ? "上级组织关系已更新" : undefined), ...(ownerActivity ? [ownerActivity] : []), ...state.activities],
   };
-  if (ownerChanged && state.users.find((user) => user.id === next.ownerId)?.autoAddDefaultOrganizationTeam) updatedState = applyDefaultOrganizationTeamUnchecked(updatedState, [organizationId], next.ownerId, context).state;
   return updatedState;
 }
 export function addContactState(state: CrmState, input: Omit<Contact, "id" | "lastActivityAt">, context: MutationContext) {
@@ -1127,6 +1125,12 @@ export function addLeadWithContactState(state: CrmState, input: Omit<Lead, "id" 
   const contactResult = addContactState(state, contactInput, context);
   return addLeadState(contactResult.state, { ...input, contactId: contactResult.record.id }, context);
 }
+export function addLeadWithOrganizationAndContactState(state: CrmState, input: Omit<Lead, "id" | "createdAt" | "lastActivityAt">, organizationInput: Omit<Organization, "id" | "lastActivityAt">, contactInput: Omit<Contact, "id" | "lastActivityAt">, context: MutationContext) {
+  const organizationResult = addOrganizationState(state, organizationInput, context);
+  const organization = organizationResult.record;
+  const contactResult = addContactState(organizationResult.state, { ...contactInput, organizationId: organization.id, distributorId: organization.distributorId }, context);
+  return addLeadState(contactResult.state, { ...input, organizationId: organization.id, contactId: contactResult.record.id, distributorId: organization.distributorId }, context);
+}
 export function updateLeadState(state: CrmState, leadId: string, patch: Partial<Lead>, context: MutationContext) {
   const lead = uniqueRecord(state.leads, leadId, "LEAD");
   assertWritableDistributor(state, lead.distributorId);
@@ -1155,7 +1159,7 @@ export function convertLeadState(state: CrmState, leadId: string, input: Convert
   }
   if (lead.status !== "QUALIFIED") fail("LEAD_NOT_QUALIFIED", "只有 QUALIFIED Lead 可以转换");
   if (lead.convertedDealId || reverse.length) fail("CONVERT_LINK_CONFLICT", "Lead 已存在转换关联，不能创建第二个 Deal");
-  assertName(input.name); assertOwner(state, input.ownerId, lead.distributorId); assertRelations(state, input.organizationId, input.primaryContactId, lead.distributorId); assertProduct(state, input.productId, input.capabilityIds);
+  assertName(input.name); assertOwner(state, input.ownerId, lead.distributorId); assertRelations(state, input.organizationId, input.primaryContactId, lead.distributorId); if (input.productId) assertProduct(state, input.productId, input.capabilityIds);
   if (!["LOW", "MEDIUM", "HIGH"].includes(input.priority)) fail("DEAL_PRIORITY_INVALID", "请选择有效的商机优先级");
   if (!input.requirementSummary.trim()) fail("REQUIREMENT_SUMMARY_REQUIRED", "请填写项目需求简述");
   if (typeof input.requirementDetail !== "string" || typeof input.conversionNote !== "string") fail("CONVERSION_DETAIL_INVALID", "需求整理或转换备注格式无效");
@@ -1163,7 +1167,8 @@ export function convertLeadState(state: CrmState, leadId: string, input: Convert
   if (!input.expectedClose || !Number.isFinite(Date.parse(input.expectedClose))) fail("CLOSE_DATE_INVALID", "请选择有效的预计结束日期");
   const deal: Deal = { ...input, id: context.id("deal"), distributorId: lead.distributorId, probability: stageProbability[input.stage], sourceLeadId: lead.id, createdAt: context.now, lastActivityAt: context.now };
   const exactInterestProducts = state.products.filter((product) => product.status === "ACTIVE" && lead.productInterest.some((interest) => interest === product.id || interest === product.name));
-  const relatedProductIds = [input.productId, ...exactInterestProducts.map((product) => product.id)].filter((productId, index, values) => values.indexOf(productId) === index);
+  const categoryProducts = (lead.standardProductIds || []).filter((id) => state.products.some((product) => product.id === id && product.status === "ACTIVE"));
+  const relatedProductIds = [input.productId, ...categoryProducts, ...exactInterestProducts.map((product) => product.id)].filter(Boolean).filter((productId, index, values) => values.indexOf(productId) === index);
   const unmatchedProductInterests = lead.productInterest.filter((interest) => !state.products.some((product) => interest === product.id || interest === product.name));
   const actor = resolveActor(state);
   const convertedProducts: DealProduct[] = relatedProductIds.map((productId) => ({ id: context.id("deal-product"), dealId: deal.id, productId, planId: null, capabilityIds: productId === input.productId ? [...input.capabilityIds] : [], createdById: actor.id, createdAt: context.now, updatedById: actor.id, updatedAt: context.now }));
@@ -1187,7 +1192,7 @@ export function updateDealState(state: CrmState, dealId: string, patch: Partial<
   if (!next.expectedClose || !Number.isFinite(Date.parse(next.expectedClose))) fail("CLOSE_DATE_INVALID", "请选择有效的预计结束日期");
   if (isTerminalDeal(deal) && next.stage !== deal.stage) fail("DEAL_TERMINAL", "已结案 Deal 阶段已锁定；本轮不支持 Reopen");
   if (Object.prototype.hasOwnProperty.call(patch, "probability") && patch.probability !== stageProbability[next.stage]) fail("PROBABILITY_DERIVED", "Probability 由阶段计算，不能单独修改");
-  assertName(next.name); assertOwner(state, next.ownerId, deal.distributorId); assertRelations(state, next.organizationId, next.primaryContactId, deal.distributorId); assertProduct(state, next.productId, next.capabilityIds, next.productId !== deal.productId || JSON.stringify(next.capabilityIds) !== JSON.stringify(deal.capabilityIds));
+  assertName(next.name); assertOwner(state, next.ownerId, deal.distributorId); assertRelations(state, next.organizationId, next.primaryContactId, deal.distributorId); if (next.productId) assertProduct(state, next.productId, next.capabilityIds, next.productId !== deal.productId || JSON.stringify(next.capabilityIds) !== JSON.stringify(deal.capabilityIds));
   const changed = next.stage !== deal.stage;
   let roles = getDealContactRoles(state);
   if (Object.prototype.hasOwnProperty.call(patch, "primaryContactId") && next.primaryContactId !== deal.primaryContactId) {
@@ -1489,7 +1494,7 @@ export function validCrmState(value: unknown): value is CrmState {
   const data = value as CrmState;
   const named = [...data.distributors, ...data.users, ...data.products, ...data.organizations, ...data.contacts, ...data.leads, ...data.deals];
   const organizationIds = new Set(data.organizations.map((organization) => organization.id));
-  if (!data.organizations.every((organization) => typeof organization.industry === "string" && typeof organization.country === "string" && (organization.parentOrganizationId === undefined || (typeof organization.parentOrganizationId === "string" && organization.parentOrganizationId !== organization.id && organizationIds.has(organization.parentOrganizationId))))) return false;
+  if (!data.organizations.every((organization) => typeof organization.industry === "string" && typeof organization.country === "string" && (organization.address === undefined || typeof organization.address === "string") && (organization.parentOrganizationId === undefined || (typeof organization.parentOrganizationId === "string" && organization.parentOrganizationId !== organization.id && organizationIds.has(organization.parentOrganizationId))))) return false;
   for (const organization of data.organizations) {
     const seen = new Set([organization.id]);
     let parentId = organization.parentOrganizationId;

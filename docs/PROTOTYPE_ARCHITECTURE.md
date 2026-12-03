@@ -4,6 +4,10 @@ This repository is intentionally frontend-only. `frontend-react/` contains the a
 
 This document defines technical and product boundaries. It is not a UI specification. Visual and interaction decisions belong only to [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
 
+## Lead category dictionary
+
+Sales Lead classification is a shared frontend dictionary in the existing Sales LocalStorage namespace. Nine defaults are materialized idempotently when legacy state has no `leadCategories`. `OTHER` is a form-only option and never a dictionary record. New Leads store `leadCategoryId`, optional `leadCategoryOtherText`, and Product Catalog IDs in `standardProductIds`; legacy `productInterest` remains intact for storage and conversion compatibility. Only HQ Admin may mutate the dictionary; distributor roles have read access.
+
 ## Source boundaries
 
 - `src/mock/`: canonical demo datasets and explicitly identified presentation fixtures.

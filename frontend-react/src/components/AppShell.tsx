@@ -3,8 +3,6 @@ import {
   Avatar,
   Button,
   Dropdown,
-  Modal,
-  Select,
   Typography,
 } from "@/components/crm/ui";
 import {
@@ -17,6 +15,9 @@ import {
   Layers3 as IconLayers,
   UsersRound as IconUserGroup,
   ContactRound as IconUserList,
+  ChartNoAxesCombined as IconChart,
+  BellRing as IconBell,
+  ClipboardList as IconSubscription,
 } from "lucide-react";
 import { useCrm } from "@/stores/crm-store";
 import { useMemberOperations } from "@/stores/member-operations-store";
@@ -49,14 +50,11 @@ export function AppShell({
     state,
     currentUser,
     isHq,
-    setCurrentUser,
     scoped,
-    reset,
     recoveryIssue: salesIssue,
   } = useCrm();
   const {
     state: memberState,
-    resetMemberData,
     recoveryIssue: memberIssue,
   } = useMemberOperations();
   const knownSalesCount = (size: number) => (salesIssue ? undefined : size);
@@ -66,8 +64,11 @@ export function AppShell({
   const canManageUsers = ["HQ_ADMIN", "DISTRIBUTOR_MANAGER"].includes(currentUser.role);
   const salesGroups: AppSidebarGroup[] = [
     {
-      label: "OVERVIEW",
-      items: [{ label: "数据概览", route: "dashboard", icon: <IconHome /> }],
+      label: "数据",
+      items: [
+        { label: "销售概览", route: "dashboard", icon: <IconHome /> },
+        { label: "数据分析", route: "dashboard/analytics", icon: <IconChart /> },
+      ],
     },
     {
       label: "SALES",
@@ -77,6 +78,12 @@ export function AppShell({
           route: "leads",
           icon: <IconLayers />,
           count: knownSalesCount(scoped(state.leads).length),
+        },
+        {
+          label: "分类",
+          route: "leads/categories",
+          icon: <IconLayers />,
+          indent: true,
         },
         {
           label: "Deals",
@@ -102,6 +109,18 @@ export function AppShell({
           icon: <IconGridView />,
           count: state.products.filter((item) => item.status === "ACTIVE")
             .length,
+        },
+        {
+          label: "续费提醒",
+          route: "products/renewals",
+          icon: <IconBell />,
+          indent: true,
+        },
+        {
+          label: "客户订阅",
+          route: "products/subscriptions",
+          icon: <IconSubscription />,
+          indent: true,
         },
       ],
     },
@@ -197,20 +216,6 @@ export function AppShell({
                   : "HQ · 全局视图"}
               </span>
             )}
-            <Select
-              className="demo-user-select"
-              value={currentUser.id}
-              onChange={(value) => {
-                const selected = state.users.find((user) => user.id === String(value));
-                setCurrentUser(String(value));
-                if (selected?.role !== "HQ_ADMIN" && isMemberWorkspace) navigate("dashboard");
-              }}
-              optionList={state.users.filter((user) => user.status !== "INACTIVE").map((user) => ({
-                value: user.id,
-                label: `${user.name} · ${user.title}`,
-              }))}
-              aria-label="切换 Demo User"
-            />
             <Dropdown
               trigger="click"
               render={
@@ -218,38 +223,6 @@ export function AppShell({
                   <Dropdown.Item onClick={() => navigate("settings")}>
                     Prototype 设置
                   </Dropdown.Item>
-                  {isHq && (
-                    <>
-                      <Dropdown.Item
-                        onClick={() =>
-                          Modal.confirm({
-                            title: "Reset Sales Demo Data?",
-                            content:
-                              "此操作会清除当前浏览器中的 Sales Demo 数据并恢复初始数据。会员和营销数据不会受影响。",
-                            onOk: () => {
-                              reset();
-                            },
-                          })
-                        }
-                      >
-                        Reset Sales Demo Data
-                      </Dropdown.Item>
-                      <Dropdown.Item
-                        onClick={() =>
-                          Modal.confirm({
-                            title: "Reset Member Demo Data?",
-                            content:
-                              "此操作会清除当前浏览器中的 Member Demo 数据并恢复初始数据。销售和营销数据不会受影响。",
-                            onOk: () => {
-                              resetMemberData();
-                            },
-                          })
-                        }
-                      >
-                        Reset Member Demo Data
-                      </Dropdown.Item>
-                    </>
-                  )}
                   <Dropdown.Item onClick={onLogout}>退出登录</Dropdown.Item>
                 </Dropdown.Menu>
               }

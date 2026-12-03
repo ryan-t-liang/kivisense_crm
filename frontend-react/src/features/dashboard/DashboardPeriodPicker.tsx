@@ -8,7 +8,6 @@ import { Calendar } from "@/components/ui/calendar";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useOptionalLanguage } from "@/i18n/LanguageProvider";
 import { getActiveLocale } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
@@ -57,7 +56,6 @@ type DashboardPeriodPickerProps = {
 export function DashboardPeriodPicker({ className, from, now, onApply, preset, to }: DashboardPeriodPickerProps) {
   const locale = useOptionalLanguage()?.locale ?? getActiveLocale();
   const localeDefinition = locale === "zh-CN" ? zhCN : enUS;
-  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [draftPreset, setDraftPreset] = useState(preset);
   const [draft, setDraft] = useState({ from, to });
@@ -114,17 +112,13 @@ export function DashboardPeriodPicker({ className, from, now, onApply, preset, t
             mode="range"
             showOutsideDays={false}
             resetOnSelect
-            defaultMonth={isMobile
-              ? selected?.from
-              : selected?.to
-                ? new Date(selected.to.getFullYear(), selected.to.getMonth() - 1, 1)
-                : selected?.from}
+            defaultMonth={selected?.to || selected?.from}
             selected={selected}
             onSelect={(next) => {
               setDraftPreset("custom");
               setDraft({ from: dateValue(next?.from), to: dateValue(next?.to) });
             }}
-            numberOfMonths={isMobile ? 1 : 2}
+            numberOfMonths={1}
             locale={localeDefinition}
             labels={locale === "zh-CN" ? zhCalendarLabels : undefined}
             captionLayout="dropdown"

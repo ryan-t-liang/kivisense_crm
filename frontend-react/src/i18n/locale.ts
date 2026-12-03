@@ -6,7 +6,9 @@ let enabled = false;
 let activeLocale: AppLocale = "zh-CN";
 
 const pairs: ReadonlyArray<readonly [string, string]> = [
+  ["数据", "Data"],
   ["数据概览", "Overview"],
+  ["数据分析", "Data Analytics"],
   ["联系人", "Contacts"],
   ["组织", "Organizations"],
   ["产品", "Products"],
@@ -148,6 +150,9 @@ const pairs: ReadonlyArray<readonly [string, string]> = [
   ],
   ["没有匹配的组织", "No matching organizations"],
   ["请填写名称与行业", "Enter a name and industry"],
+  ["请完整填写名称、行业、国家和负责人", "Complete the name, industry, country, and owner."],
+  ["Select industry", "选择行业"],
+  ["Select country", "选择国家"],
   ["组织不存在", "Organization not found"],
   [
     "组织关系、联系人与销售进展的统一视图。",
@@ -176,6 +181,10 @@ const pairs: ReadonlyArray<readonly [string, string]> = [
     "统一管理产品主档、可售版本、产品专属字段与客户续费。",
     "Manage product masters, sellable editions, product-specific fields, and customer renewals.",
   ],
+  ["统一管理产品主档、可售版本与产品专属字段。", "Manage product masters, sellable editions, and product-specific fields."],
+  ["查看当前授权范围内到期前 30 天或已到期、且尚未完成续费的客户订阅。", "View subscriptions in scope that expire within 30 days or are overdue and not yet renewed."],
+  ["按当前角色和分销商权限查看客户的产品版本、服务周期与续费状态。", "View customer plans, service periods, and renewal status within the current role and distributor scope."],
+  ["管理参与当前企业客户协作的内部成员及其访问范围。", "Manage internal collaborators and their access for this account."],
   ["品牌 / 产品", "Brand / Product"],
   ["品牌", "Brand"],
   ["产品名称", "Product Name"],
@@ -1375,6 +1384,11 @@ const pairs: ReadonlyArray<readonly [string, string]> = [
   ["创建联系人", "Create Contact"],
   ["搜索联系人或邮箱", "Search Contact or Email"],
   ["创建组织", "Create Organization"],
+  ["创建新组织", "Create a new Organization"],
+  ["选择现有组织", "Select an existing Organization"],
+  ["组织、客户联系人和线索将在确认后一起保存。", "The Organization, customer Contact, and Lead will be saved together after confirmation."],
+  ["组织地址", "Organization Address"],
+  ["街道、城市、邮政编码", "Street, city, postal code"],
   ["搜索组织或行业", "Search Organization or Industry"],
   ["关键联系人", "Key Contacts"],
   ["职位", "Job Title"],

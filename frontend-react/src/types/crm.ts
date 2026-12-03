@@ -171,6 +171,8 @@ export interface Organization {
   name: string;
   industry: string;
   country: string;
+  /** Optional street / office address; absent on legacy LocalStorage records. */
+  address?: string;
   parentOrganizationId?: string;
   ownerId: string;
   distributorId: string;
@@ -221,6 +223,12 @@ export interface Lead {
   organizationId?: string;
   contactId: string;
   productInterest: string[];
+  /** Shared commercial classification. Missing on legacy LocalStorage records. */
+  leadCategoryId?: string | null;
+  /** Fixed OTHER option; it is never a LeadCategory record. */
+  leadCategoryOtherText?: string;
+  /** Active Product Catalog IDs, only for STANDARD_SOFTWARE leads. */
+  standardProductIds?: string[];
   status: LeadStatus;
   ownerId: string;
   distributorId: string;
@@ -228,6 +236,18 @@ export interface Lead {
   createdAt: string;
   lastActivityAt: string;
   convertedDealId?: string;
+}
+
+export interface LeadCategory {
+  id: string;
+  code: string;
+  name: string;
+  nameEn: string;
+  description: string;
+  sortOrder: number;
+  status: "ACTIVE" | "DISABLED";
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Deal {
@@ -527,6 +547,8 @@ export interface CrmState {
   /** Optional for LocalStorage compatibility; selectors materialize legacy Contact.organizationId links. */
   contactOrganizationRelationships?: ContactOrganizationRelationship[];
   leads: Lead[];
+  /** Optional for compatibility; default categories are materialized by selectors. */
+  leadCategories?: LeadCategory[];
   deals: Deal[];
   /** Optional for LocalStorage compatibility; legacy Deal product fields are exposed as one derived relationship. */
   dealProducts?: DealProduct[];

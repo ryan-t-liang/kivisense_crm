@@ -43,18 +43,11 @@ try {
   assert.equal(await page.locator('.crm-table tbody tr[data-row-key="org-1"]').count(), 1, "My Account Teams omitted org-1");
 
   await page.goto(`${base}/#settings`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "添加成员", exact: true }).first().click();
-  const defaultSheet = page.locator('[data-slot="sheet-content"]');
-  await defaultSheet.getByLabel("默认企业团队员工").click();
-  await page.getByRole("option", { name: /^Ryan ·/u }).click();
-  await defaultSheet.getByRole("button", { name: "添加", exact: true }).click();
-  await page.getByRole("switch", { name: "自动应用默认企业团队", exact: true }).click();
-  state = await sales();
-  assert.equal(state.userDefaultOrganizationTeamMembers.filter((item) => item.ownerUserId === "user-lina" && item.userId === "user-ryan").length, 1);
-  assert.equal(state.users.find((user) => user.id === "user-lina").autoAddDefaultOrganizationTeam, true);
+  assert.equal(await page.getByText("我的默认企业团队", { exact: true }).count(), 0, "default Account Team settings are still visible");
 
   await page.goto(`${base}/#organizations/org-1`, { waitUntil: "networkidle" });
   await page.getByRole("tab", { name: "企业团队", exact: true }).click();
+  assert.equal(await panel.getByRole("button", { name: "添加默认团队", exact: true }).count(), 0, "default Account Team action is still visible");
   await page.getByText("EN", { exact: true }).click();
   await page.getByRole("tab", { name: "Account Team", exact: true }).click();
   await panel.getByText("Account Owner", { exact: true }).waitFor();
@@ -64,7 +57,7 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1), "mobile document overflow");
   assert.deepEqual(errors, [], `Browser errors: ${JSON.stringify(errors)}`);
   assert.deepEqual(failedRequests, [], `Failed requests: ${JSON.stringify(failedRequests)}`);
-  process.stdout.write(`${JSON.stringify({ status: "PASSED", ownerDerived: true, memberCrud: true, independentFromOpportunityTeam: true, defaultTeam: true, teamFilter: true, bilingual: true, mobileOverflow: 0 }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ status: "PASSED", ownerDerived: true, memberCrud: true, independentFromOpportunityTeam: true, defaultTeamRemoved: true, teamFilter: true, bilingual: true, mobileOverflow: 0 }, null, 2)}\n`);
 } finally {
   await browser.close();
 }

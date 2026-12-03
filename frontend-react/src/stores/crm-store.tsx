@@ -1,13 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Toast } from "@/components/crm/ui";
-import { createDemoState } from "@/mock/demo-data";
+import { createCleanSalesState } from "@/mock/demo-data";
 import { useWorkspaceState } from "@/stores/use-workspace-state";
 import { activityFor, addContactOrganizationRelationshipState, addContactState, addCrmEventState, addCrmTaskState, addCustomerSubscriptionState, addDealContactRoleOptionState, addDealContactRolesState, addDealTeamMembersState, addDistributorState, addLeadState, addLeadWithContactState, addOrganizationState, addOrganizationTeamMembersState, addProductState, addSalesTeamRoleState, addTaskState, addUserDefaultDealTeamMemberState, addUserDefaultOrganizationTeamMemberState, addUserState, applyDealOwnerDefaultTeamState, applyMyDefaultTeamToOpenDealsState, applyMyDefaultTeamToOrganizationsState, applyOrganizationOwnerDefaultTeamState, assertEntityWrite, assertHq, assertProductConfiguration, canEditDeal, canEditOrganization, convertLeadState, createRenewalTaskState, CrmBusinessError, deleteContactOrganizationRelationshipState, deleteCrmEventState, deleteCrmTaskState, deleteDealContactRoleState, deleteDealTeamMemberState, deleteDistributorState, deleteOrganizationTeamMemberState, deleteUserDefaultDealTeamMemberState, deleteUserDefaultOrganizationTeamMemberState, deleteUserState, ensureDealHistoryBaselineState, getContactOrganizationRelationships, getDealContactRoleOptions, getDealContactRoles, getDealFieldHistories as getDealFieldHistoriesState, getDealHistories as getDealHistoriesState, getDealHistoryTrackingSettings as getDealHistoryTrackingSettingsState, getDealTeamMembers, getEligibleDealTeamUsers, getEligibleOrganizationTeamUsers, getOrganizationAncestors, getOrganizationChildren, getOrganizationEffectiveAccess, getOrganizationHierarchy, getOrganizationTeamMembers, getProductAudits as getProductAuditsState, getSalesTeamRoles, getUserDefaultDealTeamMembers, getUserDefaultOrganizationTeamMembers, normalizeProduct, previewDefaultDealTeam, previewDefaultOrganizationTeam, resolveActor, selectOrganizationCustomer360 as selectOrganizationCustomer360State, selectSalesActivityTimeline, updateContactOrganizationRelationshipState, updateContactState, updateCrmEventState, updateCrmTaskState, updateCustomerSubscriptionState, updateDealContactRoleOptionState, updateDealContactRoleState, updateDealHistoryTrackingSettingsState, updateDealState, updateDealTeamMemberState, updateDistributorState, updateLeadState, updateMyDefaultDealTeamSettingsState, updateMyDefaultOrganizationTeamSettingsState, updateOrganizationState, updateOrganizationTeamMemberState, updateProductState, updateSalesTeamRoleState, updateTaskState, updateUserDefaultDealTeamMemberState, updateUserDefaultOrganizationTeamMemberState, updateUserState, validCrmState, type ContactOrganizationRelationshipInput, type ConvertLeadInput, type CrmEventInput, type CrmTaskInput, type DealContactRoleInput, type DealTeamMemberInput, type DefaultDealTeamMemberInput, type DefaultDealTeamPreview, type DefaultOrganizationTeamMemberInput, type DefaultOrganizationTeamPreview, type MutationContext, type OrganizationCustomer360Selection, type OrganizationEffectiveAccess, type OrganizationHierarchyNode, type OrganizationScopeMode, type OrganizationTeamMemberInput, type ProductCreateInput, type SalesActivityTimelineSelection } from "@/stores/crm-model";
 import { addDealProductsState, removeDealProductState, selectDealProductDetails, selectDealProducts, updateDealProductState, type DealProductDetail, type DealProductInput } from "@/stores/crm-model";
+import { addLeadWithOrganizationAndContactState } from "@/stores/crm-model";
+import { addLeadCategoryState, getLeadCategories, updateLeadCategoryState } from "@/stores/lead-categories";
 import { activateCustomerSubscriptionState, canManageCustomerSubscription, cancelCustomerSubscriptionDraftState, createSubscriptionDraftsFromDealState, previewSubscriptionDraftsFromDeal, selectSubscriptionsByDealId as selectSubscriptionsByDealIdState, selectSubscriptionsByOrganizationId as selectSubscriptionsByOrganizationIdState, selectSubscriptionsByProductId as selectSubscriptionsByProductIdState, selectVisibleCustomerSubscriptions, suspendCustomerSubscriptionState, type SubscriptionDraftPreview } from "@/stores/crm-model";
-import type { Activity, Attachment, CallLog, Contact, ContactOrganizationRelationship, CrmEvent, CrmState, CrmTask, CustomerSubscription, Deal, DealContactRole, DealContactRoleOption, DealFieldHistory, DealHistory, DealHistoryTrackingSettings, DealProduct, DealStage, DealTeamMember, DealTrackableField, DemoUser, Distributor, EmailMessage, InternalComment, Lead, Note, Organization, OrganizationTeamMember, Product, ProductAuditEntry, SalesTeamRole, UserDefaultDealTeamMember, UserDefaultOrganizationTeamMember } from "@/types/crm";
+import type { Activity, Attachment, CallLog, Contact, ContactOrganizationRelationship, CrmEvent, CrmState, CrmTask, CustomerSubscription, Deal, DealContactRole, DealContactRoleOption, DealFieldHistory, DealHistory, DealHistoryTrackingSettings, DealProduct, DealStage, DealTeamMember, DealTrackableField, DemoUser, Distributor, EmailMessage, InternalComment, Lead, LeadCategory, Note, Organization, OrganizationTeamMember, Product, ProductAuditEntry, SalesTeamRole, UserDefaultDealTeamMember, UserDefaultOrganizationTeamMember } from "@/types/crm";
 
 export const SALES_STORAGE_KEY = "kivisense-crm-standalone-sales-v2";
+export const CLEAN_SALES_BASELINE_KEY = "kivisense-crm-clean-sales-2026-12-03-v1";
 const id = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 type Scoped = { distributorId: string };
 export interface CrmStore {
@@ -51,7 +54,11 @@ export interface CrmStore {
   deleteContactOrganizationRelationship: (relationshipId: string, replacementPrimaryRelationshipId?: string) => boolean;
   addLead: (lead: Omit<Lead, "id" | "createdAt" | "lastActivityAt">) => Lead;
   addLeadWithContact: (lead: Omit<Lead, "id" | "createdAt" | "lastActivityAt">, contact: Omit<Contact, "id" | "lastActivityAt">) => Lead;
+  addLeadWithOrganizationAndContact: (lead: Omit<Lead, "id" | "createdAt" | "lastActivityAt">, organization: Omit<Organization, "id" | "lastActivityAt">, contact: Omit<Contact, "id" | "lastActivityAt">) => Lead;
   updateLead: (leadId: string, patch: Partial<Lead>) => boolean;
+  getLeadCategories: () => LeadCategory[];
+  addLeadCategory: (input: Pick<LeadCategory, "name" | "nameEn" | "description" | "sortOrder">) => LeadCategory;
+  updateLeadCategory: (id: string, patch: Partial<Pick<LeadCategory, "name" | "nameEn" | "description" | "sortOrder" | "status">>) => boolean;
   convertLead: (leadId: string, input: ConvertLeadInput) => Deal;
   updateDeal: (dealId: string, patch: Partial<Deal>, activityDetail?: string) => boolean;
   getDealProducts: (dealId?: string) => DealProduct[];
@@ -134,14 +141,21 @@ export interface CrmStore {
 }
 const Context = createContext<CrmStore | null>(null);
 function emptyState(): CrmState {
-  const demo = createDemoState();
+  const demo = createCleanSalesState();
   return { ...demo, productAudits: [], customerSubscriptions: [], organizations: [], contacts: [], contactOrganizationRelationships: [], leads: [], deals: [], dealProducts: [], dealHistories: [], dealFieldHistories: [], dealContactRoles: [], dealTeamMembers: [], userDefaultDealTeamMembers: [], organizationTeamMembers: [], userDefaultOrganizationTeamMembers: [], activities: [], emails: [], comments: [], calls: [], tasks: [], crmTasks: [], crmEvents: [], notes: [], attachments: [] };
 }
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Sales 操作失败，数据未修改";
 
 export function CrmProvider({ children }: { children: ReactNode }) {
-  const { state, stateRef, issue, commit } = useWorkspaceState<CrmState>(SALES_STORAGE_KEY, { version: 1, label: "Sales", initial: createDemoState, empty: emptyState, valid: validCrmState });
+  const { state, stateRef, issue, commit } = useWorkspaceState<CrmState>(SALES_STORAGE_KEY, { version: 1, label: "Sales", initial: createCleanSalesState, empty: emptyState, valid: validCrmState });
   const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && navigator.userAgent.includes("jsdom")) return;
+    if (issue) return;
+    if (localStorage.getItem(CLEAN_SALES_BASELINE_KEY) === "done") return;
+    const saved = commit(createCleanSalesState(), true);
+    if (saved.ok) localStorage.setItem(CLEAN_SALES_BASELINE_KEY, "done");
+  }, [commit, issue, stateRef]);
   useEffect(() => { const timer = window.setTimeout(() => setLoading(false), 320); return () => window.clearTimeout(timer); }, []);
   const currentUser = state.users.find((user) => user.id === state.currentUserId) || state.users[0];
   const isHq = currentUser.role === "HQ_ADMIN";
@@ -207,7 +221,11 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     deleteContactOrganizationRelationship: (relationshipId, replacementPrimaryRelationshipId) => write((current, context) => deleteContactOrganizationRelationshipState(current, relationshipId, context, replacementPrimaryRelationshipId)),
     addLead: (input) => create((current, context) => addLeadState(current, input, context), "线索已创建"),
     addLeadWithContact: (input, contact) => create((current, context) => addLeadWithContactState(current, input, contact, context), "联系人和线索已创建"),
+    addLeadWithOrganizationAndContact: (input, organization, contact) => create((current, context) => addLeadWithOrganizationAndContactState(current, input, organization, contact, context), "组织、联系人和线索已创建"),
     updateLead: (leadId, patch) => write((current, context) => updateLeadState(current, leadId, patch, context)),
+    getLeadCategories: () => [...getLeadCategories(stateRef.current)].sort((a, b) => a.sortOrder - b.sortOrder),
+    addLeadCategory: (input) => create((current, context) => addLeadCategoryState(current, input, context.now), "线索分类已创建"),
+    updateLeadCategory: (categoryId, patch) => write((current, context) => updateLeadCategoryState(current, categoryId, patch, context.now)),
     convertLead: (leadId, input) => {
       const current = stateRef.current; const lead = current.leads.find((item) => item.id === leadId);
       const unmatched = lead?.productInterest.filter((interest) => !current.products.some((product) => interest === product.id || interest === product.name)).length || 0;
@@ -305,7 +323,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     deleteDistributor: (distributorId) => write((current) => deleteDistributorState(current, distributorId)),
     updateUser: (userId, patch) => write((current) => updateUserState(current, userId, patch)),
     deleteUser: (userId) => write((current) => deleteUserState(current, userId)),
-    reset: () => { const ok = write((current) => { assertHq(current); return createDemoState(); }, true); if (ok) Toast.success("Sales Demo 数据已重置"); return ok; },
+    reset: () => { const ok = write((current) => { assertHq(current); return createCleanSalesState(); }, true); if (ok) Toast.success("Sales 数据已清空"); return ok; },
   // Actions intentionally use stateRef; the rendered role only controls presentation.
   }), [state, currentUser, isHq, canWrite, loading, issue]);
   return <Context.Provider value={value}>{children}</Context.Provider>;

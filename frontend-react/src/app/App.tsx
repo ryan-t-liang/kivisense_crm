@@ -7,6 +7,7 @@ import { ContactsPage, OrganizationsPage } from "@/features/customer/CustomerPag
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { DealsPage } from "@/features/deals/DealsPage";
 import { LeadsPage } from "@/features/leads/LeadsPage";
+import { LeadCategoriesPage } from "@/features/leads/LeadCategoriesPage";
 import { BrandMembersPage, MemberCustomersPage, PurchaseIntentsPage } from "@/features/member-operations/MemberOperationsPages";
 import { SettingsPage } from "@/features/work/SettingsPage";
 import { MarketingPage, MarketingRedemptionSurface } from "@/features/marketing/MarketingPages";
@@ -32,6 +33,10 @@ export function App() {
     if (authSession && currentUser.role !== "HQ_ADMIN" && (["member-customers", "brand-members", "purchase-intents", "marketing"].includes(section) || section === "dashboard" && id === "members")) window.location.hash = "dashboard";
     if (authSession && section === "tasks") window.location.hash = "dashboard";
   }, [authSession, currentUser.role, section, id]);
+  useEffect(() => {
+    if (!authSession || state.users.some((user) => user.id === authSession.userId && user.status !== "INACTIVE")) return;
+    clearDemoAuthSession(); setAuthSession(null); window.location.hash = "login";
+  }, [authSession, state.users]);
   const login = (userId: string) => {
     setCurrentUser(userId);
     setAuthSession(saveDemoAuthSession(userId));
@@ -41,12 +46,13 @@ export function App() {
   if (!authSession || section === "login") return <LoginPage users={state.users.filter((user) => user.status !== "INACTIVE")} initialUserId={authSession?.userId ?? currentUser.id} onLogin={login} />;
   // A separate existing staff surface, never rendered inside CRM navigation.
   if (section === "redemption" || section === "marketing" && id === "redemption") return <MarketingRedemptionSurface code={route.split("/").slice(section === "redemption" ? 1 : 2).join("/")} />;
-  const scopedDetailRows = section === "leads" ? state.leads : section === "deals" ? state.deals : section === "contacts" ? state.contacts : section === "organizations" ? state.organizations : null;
+  const scopedDetailRows = section === "leads" && id !== "categories" ? state.leads : section === "deals" ? state.deals : section === "contacts" ? state.contacts : section === "organizations" ? state.organizations : null;
   const detailDenied = Boolean(id && scopedDetailRows && !isHq && !scopedDetailRows.some((row) => row.id === id && row.distributorId === currentUser.distributorId));
   let page: React.ReactNode;
   if (salesIssue && section !== "settings") page = <div className="page"><Banner type="danger" title={salesIssue} description="原有数据不会自动替换成演示数据。请刷新重试，或由 HQ 管理员在设置中确认重置 Sales Demo Data。" closeIcon={null} /></div>;
   else if (memberIssue && ["member-customers", "brand-members", "purchase-intents"].includes(section)) page = <div className="page"><Banner type="danger" title={memberIssue} description="未加载演示数据代替原数据。请刷新重试，或由 HQ 管理员在设置中确认重置 Member Demo Data。" closeIcon={null} /></div>;
   else if (detailDenied) page = <div className="page"><Banner type="warning" title="记录不存在或不在当前角色授权范围" description="返回对应列表查看当前分销商的记录。" closeIcon={null} /></div>;
+  else if (section === "leads" && id === "categories") page = <LeadCategoriesPage />;
   else if (section === "leads") page = <LeadsPage id={id} />;
   else if (section === "deals") page = <DealsPage id={id} />;
   else if (section === "contacts") page = <ContactsPage id={id} />;

@@ -12,6 +12,7 @@ import type {
   Organization,
   Product,
 } from "@/types/crm";
+import { DEFAULT_LEAD_CATEGORIES } from "@/stores/lead-categories";
 
 const isoDaysAgo = (days: number, hour = 10) => {
   const date = new Date();
@@ -71,6 +72,24 @@ const distributors: Distributor[] = [
 ];
 
 const users: DemoUser[] = [
+  {
+    id: "user-kivisense-admin",
+    name: "Kivisense Admin",
+    email: "admin@kivisense.com",
+    role: "HQ_ADMIN",
+    distributorId: "dist-hq",
+    title: "Kivisense Administrator",
+    avatarColor: "green",
+  },
+  {
+    id: "user-kivisense-sales",
+    name: "Kivisense Sales",
+    email: "sales@kivisense.com",
+    role: "DISTRIBUTOR_SALES",
+    distributorId: "dist-hq",
+    title: "Kivisense Sales",
+    avatarColor: "blue",
+  },
   {
     id: "user-ryan",
     name: "Ryan",
@@ -900,6 +919,43 @@ export function createDemoState(): CrmState {
     comments: [],
     calls: [],
     tasks: structuredClone(tasks),
+    crmTasks: [],
+    crmEvents: [],
+    notes: [],
+    attachments: [],
+  };
+}
+
+/** Runtime clean-room baseline. Reference configuration remains available, while all
+ * customer and transactional records start empty for an end-to-end workflow. */
+export function createCleanSalesState(): CrmState {
+  const state = createDemoState();
+  return {
+    ...state,
+    currentUserId: "user-kivisense-admin",
+    distributors: state.distributors.filter((item) => item.id === "dist-hq"),
+    users: state.users.filter((item) => ["user-kivisense-admin", "user-kivisense-sales"].includes(item.id)),
+    customerSubscriptions: [],
+    productAudits: [],
+    organizations: [],
+    contacts: [],
+    contactOrganizationRelationships: [],
+    leads: [],
+    leadCategories: structuredClone(DEFAULT_LEAD_CATEGORIES),
+    deals: [],
+    dealProducts: [],
+    dealHistories: [],
+    dealFieldHistories: [],
+    dealContactRoles: [],
+    dealTeamMembers: [],
+    userDefaultDealTeamMembers: [],
+    organizationTeamMembers: [],
+    userDefaultOrganizationTeamMembers: [],
+    activities: [],
+    emails: [],
+    comments: [],
+    calls: [],
+    tasks: [],
     crmTasks: [],
     crmEvents: [],
     notes: [],

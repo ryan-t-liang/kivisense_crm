@@ -69,16 +69,16 @@
   margin-left: auto;
 }
 .dashboard-period-popover {
-  width: min(790px, calc(100vw - 24px)) !important;
-  max-height: min(660px, calc(100vh - 24px));
+  width: min(610px, calc(100vw - 24px)) !important;
+  max-height: min(560px, calc(100vh - 24px));
   gap: 0 !important;
   overflow: hidden;
   padding: 0 !important;
 }
 .dashboard-period-layout {
   display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  min-height: 430px;
+  grid-template-columns: 172px minmax(0, 1fr);
+  min-height: 350px;
   overflow: auto;
 }
 .dashboard-period-shortcuts {

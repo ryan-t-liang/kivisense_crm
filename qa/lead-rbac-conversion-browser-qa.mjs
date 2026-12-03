@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 
 const base = process.env.PROTOTYPE_BASE_URL || "http://127.0.0.1:4176";
 const evidenceDir = process.env.LEAD_QA_EVIDENCE || "/tmp/kivisense-lead-rbac-conversion-qa";
-const salesStorageKey = "kivisense-crm-prototype-v1";
+const salesStorageKey = "kivisense-crm-standalone-sales-v2";
 
 await mkdir(evidenceDir, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });

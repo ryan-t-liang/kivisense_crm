@@ -34,35 +34,33 @@ export function SettingsPage() {
     <div className="page">
       <PageHeader
         title="Prototype Settings"
-        description="分别管理销售与会员运营 Demo 状态、LocalStorage 和交互状态预览。"
+        description="管理销售与会员运营的本地数据、权限配置和界面状态预览。"
       />
       <div className="settings-grid">
         <DealHistoryTrackingSettings />
-        <DefaultOrganizationTeamSettings />
         <DefaultDealTeamSettings />
-        <SideSection title="Sales Demo Data">
+        <SideSection title="Sales Local Data">
           <p>
-            销售数据使用原有 LocalStorage 键。重置只恢复
-            Lead、Deal、Organization、Contact 等销售数据。
+            销售数据保存在当前浏览器。清空将删除线索、商机、组织、联系人、订阅与相关业务记录，并保留账号和产品目录。
           </p>
           {isHq ? (
             <Button
               type="danger"
               onClick={() =>
                 Modal.confirm({
-                  title: "Reset Sales Demo Data?",
+                  title: "清空 Sales 数据？",
                   content:
-                    "此操作会清除当前浏览器中的 Sales Demo 数据并恢复初始数据。会员和营销数据不会受影响。",
+                    "此操作会清除当前浏览器中的 Sales 业务数据。账号、产品目录、会员和营销数据不会受影响。",
                   onOk: () => {
                     reset();
                   },
                 })
               }
             >
-              Reset Sales Demo Data
+              清空 Sales 数据
             </Button>
           ) : (
-            <p>仅 HQ 管理员可重置销售演示数据。</p>
+            <p>仅 HQ 管理员可清空销售数据。</p>
           )}
         </SideSection>
         <SideSection title="Member Operations Data">
@@ -74,14 +72,14 @@ export function SettingsPage() {
                   : `${memberState.customers.length} 个 customer、${memberState.brandUsers.length} 个 brand user、${memberState.userProfiles.length} 个 user_profile、${memberState.purchaseIntents.length} 条 user_purchase_intent，使用独立 LocalStorage。`}
               </p>
               <Button type="danger" onClick={() => setMemberResetOpen(true)}>
-                Reset Member Demo Data
+                清空 Member 数据
               </Button>
             </>
           ) : (
-            <p>仅 HQ 管理员可查看和重置会员演示数据。</p>
+            <p>仅 HQ 管理员可查看和清空会员数据。</p>
           )}
         </SideSection>
-        <SideSection title="Current Demo User">
+        <SideSection title="Current User">
           <p>
             <strong>{currentUser.name}</strong>
           </p>
@@ -121,7 +119,7 @@ export function SettingsPage() {
             ) : lab === "error" ? (
               <Banner
                 type="danger"
-                title="无法加载 Demo 数据"
+                title="无法加载数据"
                 description="这是可恢复的前端错误状态，不会发起失败请求。"
                 closeIcon={null}
               />
@@ -138,15 +136,14 @@ export function SettingsPage() {
       </div>
       <Modal
         visible={memberResetOpen}
-        title="Reset Member Demo Data?"
+        title="清空 Member 数据？"
         onCancel={() => setMemberResetOpen(false)}
         onOk={() => {
           resetMemberData();
           setMemberResetOpen(false);
         }}
       >
-        此操作会清除当前浏览器中的 Member Demo
-        数据并恢复初始数据。销售和营销数据不会受影响。
+        此操作会清除当前浏览器中的会员、品牌身份与购买意向数据。销售和营销数据不会受影响。
       </Modal>
     </div>
   );

@@ -20,6 +20,7 @@ export type AppSidebarItem = {
   icon: ReactNode;
   count?: number;
   hqOnly?: boolean;
+  indent?: boolean;
 };
 export type AppSidebarGroup = { label: string; items: AppSidebarItem[] };
 
@@ -72,9 +73,10 @@ export function AppSidebar({
                   {items.map((item) => (
                     <SidebarMenuItem key={item.route}>
                       <SidebarMenuButton
-                        isActive={activeRoute === item.route || activeRoute.split("/")[0] === item.route}
+                        isActive={activeRoute === item.route || (!item.indent && !items.some((candidate) => candidate.route === activeRoute) && activeRoute.split("/")[0] === item.route)}
                         tooltip={item.label}
                         onClick={() => navigate(item.route)}
+                        className={item.indent ? "crm-sidebar-submenu" : undefined}
                       >
                         {item.icon}
                         <span>{item.label}</span>

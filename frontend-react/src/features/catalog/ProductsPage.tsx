@@ -66,21 +66,23 @@ const productDemoZh: Record<string, string> = {
 const productText = (value: string) => getActiveLocale() === "zh-CN" ? productDemoZh[value] || value : value;
 
 export function ProductsPage({ id }: { id?: string }) {
-  return id ? <ProductDetail id={id} /> : <ProductList />;
+  if (id === "renewals") return <ProductList view="renewals" />;
+  if (id === "subscriptions") return <ProductList view="subscriptions" />;
+  return id ? <ProductDetail id={id} /> : <ProductList view="catalog" />;
 }
 
-function ProductList() {
-  const { state, isHq, updateProduct, createRenewalTask, getCustomerSubscriptions } = useCrm();
+function ProductList({ view }: { view: "catalog" | "renewals" | "subscriptions" }) {
+  const { state, currentUser, isHq, updateProduct, createRenewalTask, getCustomerSubscriptions } = useCrm();
   const [open, setOpen] = useState(false);
   const [keyword, setKeyword] = useState("");
-  const [brand, setBrand] = useState("");
-  const [category, setCategory] = useState("");
-  const [delivery, setDelivery] = useState("");
-  const [status, setStatus] = useState("");
+  const [brand, setBrand] = useState("ALL");
+  const [category, setCategory] = useState("ALL");
+  const [delivery, setDelivery] = useState("ALL");
+  const [status, setStatus] = useState("ALL");
   const products = state.products.map(normalizeProduct);
   const subscriptions = getCustomerSubscriptions();
   const visibleProducts = products.filter((product) =>
-    (!brand || product.brand === brand) && (!category || product.category === category) && (!delivery || product.deliveryModel === delivery) && (!status || product.status === status) && matchesSearch(
+    (brand === "ALL" || product.brand === brand) && (category === "ALL" || product.category === category) && (delivery === "ALL" || product.deliveryModel === delivery) && (status === "ALL" || product.status === status) && matchesSearch(
       keyword,
       product,
       subscriptions.filter((item) => item.productId === product.id),
@@ -102,14 +104,21 @@ function ProductList() {
     { title: "到期日期", dataIndex: "expiresAt", width: 150, render: (value: string | undefined, item: CustomerSubscription) => <div><strong>{value ? date(value) : "永久 / 未设置"}</strong>{value && <small className="block text-muted-foreground">{getActiveLocale() === "en-US" ? daysUntil(value) < 0 ? `Overdue by ${Math.abs(daysUntil(value))} days` : `${daysUntil(value)} days remaining` : daysUntil(value) < 0 ? `已逾期 ${Math.abs(daysUntil(value))} 天` : `剩余 ${daysUntil(value)} 天`}</small>}{renewalState(item) === "EXPIRED" && <Tag color="red" size="small">已到期</Tag>}</div> },
     { title: "续费阶段", dataIndex: "renewalStage", width: 130, render: (value: RenewalStage) => renewalStageOptions.find((item) => item.value === value)?.label || value },
     { title: "负责人", dataIndex: "ownerId", width: 120, render: (value: string) => state.users.find((user) => user.id === value)?.name || "—" },
-    { title: "操作", width: 160, render: (_: unknown, item: CustomerSubscription) => { const taskExists = state.tasks.some((task) => task.status === "OPEN" && task.description.includes(`Renewal subscription: ${item.id}`)); return <Button size="small" disabled={taskExists} onClick={() => createRenewalTask(item.id)}>{taskExists ? "已创建跟进任务" : "创建续费任务"}</Button>; } },
+    { title: "操作", width: 160, render: (_: unknown, item: CustomerSubscription) => { const taskExists = state.tasks.some((task) => task.status === "OPEN" && task.description.includes(`Renewal subscription: ${item.id}`)); const readOnly = currentUser.role === "VIEWER"; return <Button size="small" disabled={taskExists || readOnly} title={readOnly ? "当前角色为只读" : undefined} onClick={() => createRenewalTask(item.id)}>{taskExists ? "已创建跟进任务" : "创建续费任务"}</Button>; } },
   ];
+  if (view === "renewals") return <div className="page">
+    <PageHeader title="续费提醒" description="查看当前授权范围内到期前 30 天或已到期、且尚未完成续费的客户订阅。" />
+    <SummaryStrip items={[{ label: "需跟进", value: renewalAlerts.length }, { label: "已到期", value: renewalAlerts.filter((item) => renewalState(item) === "EXPIRED").length }, { label: "30 天内到期", value: renewalAlerts.filter((item) => renewalState(item) === "DUE_SOON").length }]} />
+    <section className="data-surface"><Table rowKey="id" columns={alertColumns} dataSource={renewalAlerts} pagination={{ pageSize: 10 }} empty={<div className="p-6 text-center text-muted-foreground">当前没有需要跟进的续费记录</div>} /></section>
+  </div>;
+  if (view === "subscriptions") return <div className="page">
+    <PageHeader title="客户订阅" description="按当前角色和分销商权限查看客户的产品版本、服务周期与续费状态。" />
+    <CustomerSubscriptionsPanel subscriptions={subscriptions} />
+  </div>;
   return <div className="page">
-    <PageHeader title="产品" description="统一管理产品主档、可售版本、产品专属字段与客户续费。" actions={isHq && <Button theme="solid" icon={<IconPlus />} onClick={() => setOpen(true)}>创建产品</Button>} />
+    <PageHeader title="产品" description="统一管理产品主档、可售版本与产品专属字段。" actions={isHq && <Button theme="solid" icon={<IconPlus />} onClick={() => setOpen(true)}>创建产品</Button>} />
     <SummaryStrip items={[{ label: "产品", value: products.length }, { label: "可售版本", value: products.flatMap((item) => item.plans).filter((item) => item.status === "ACTIVE").length }, { label: "有效客户订阅", value: subscriptions.filter((item) => item.status === "ACTIVE" && daysUntil(item.expiresAt) >= 0).length }, { label: "30 天内需跟进", value: renewalAlerts.length }]} />
-    <section className="data-surface"><div className="table-toolbar"><Input prefix={<IconSearch />} value={keyword} onChange={setKeyword} showClear placeholder="搜索全部产品字段" /><Select aria-label="筛选品牌" value={brand} onChange={(value) => setBrand(String(value))} optionList={[{ value: "", label: "全部品牌" }, ...[...new Set(products.map((item) => item.brand))].map((value) => ({ value, label: value }))]} /><Select aria-label="筛选类别" value={category} onChange={(value) => setCategory(String(value))} optionList={[{ value: "", label: "全部类别" }, ...[...new Set(products.map((item) => item.category))].map((value) => ({ value, label: productText(value) }))]} /><Select aria-label="筛选交付模式" value={delivery} onChange={(value) => setDelivery(String(value))} optionList={[{ value: "", label: "全部交付模式" }, ...deliveryOptions]} /><Select aria-label="筛选产品状态" value={status} onChange={(value) => setStatus(String(value))} optionList={[{ value: "", label: "全部状态" }, { value: "DRAFT", label: "DRAFT" }, { value: "ACTIVE", label: "ACTIVE" }, { value: "DISABLED", label: "DISABLED" }]} /></div><Table rowKey="id" columns={columns} dataSource={visibleProducts} pagination={{ pageSize: 10 }} /></section>
-    <section className="data-surface mt-4"><PageHeader title="续费提醒" description="到期前 30 天或已到期的客户订阅；创建任务后进入销售任务链路。" /><Table rowKey="id" columns={alertColumns} dataSource={renewalAlerts} pagination={false} empty={<div className="p-6 text-center text-muted-foreground">当前没有需要跟进的续费记录</div>} /></section>
-    <div className="mt-4"><CustomerSubscriptionsPanel subscriptions={subscriptions} /></div>
+    <section className="data-surface"><div className="table-toolbar"><Input prefix={<IconSearch />} value={keyword} onChange={setKeyword} showClear placeholder="搜索全部产品字段" /><Select aria-label="筛选品牌" value={brand} onChange={(value) => setBrand(String(value))} optionList={[{ value: "ALL", label: "全部品牌" }, ...[...new Set(products.map((item) => item.brand))].map((value) => ({ value, label: value }))]} /><Select aria-label="筛选类别" value={category} onChange={(value) => setCategory(String(value))} optionList={[{ value: "ALL", label: "全部类别" }, ...[...new Set(products.map((item) => item.category))].map((value) => ({ value, label: productText(value) }))]} /><Select aria-label="筛选交付模式" value={delivery} onChange={(value) => setDelivery(String(value))} optionList={[{ value: "ALL", label: "全部交付模式" }, ...deliveryOptions]} /><Select aria-label="筛选产品状态" value={status} onChange={(value) => setStatus(String(value))} optionList={[{ value: "ALL", label: "全部状态" }, { value: "DRAFT", label: "DRAFT" }, { value: "ACTIVE", label: "ACTIVE" }, { value: "DISABLED", label: "DISABLED" }]} /></div><Table rowKey="id" columns={columns} dataSource={visibleProducts} pagination={{ pageSize: 10 }} /></section>
     <ProductCreateWizard open={open} onClose={() => setOpen(false)} onCreated={(product) => { setOpen(false); window.location.hash = `products/${product.id}`; }} />
   </div>;
 }

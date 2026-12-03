@@ -68,7 +68,7 @@ export function UsersPage() {
     { title: "操作", width: 150, render: (_: unknown, user: DemoUser) => <div className="table-row-actions"><Button size="small" onClick={() => setEditing(user)}>编辑</Button><Button size="small" type="danger" disabled={user.id === currentUser.id} onClick={() => Modal.confirm({ title: "删除用户？", content: `将删除 ${user.name}。仍被业务记录引用的用户不会被删除。`, okText: "删除", onOk: () => { deleteUser(user.id); } })}>删除</Button></div> },
   ];
   return <div className="page">
-    <PageHeader title="Users" description="Demo User 与角色范围。切换身份后，全应用数据范围同步变化。" actions={<Button theme="solid" onClick={() => setEditing("new")}>新增用户</Button>} />
+    <PageHeader title="Users" description="管理当前 CRM 用户及其角色和数据范围。" actions={<Button theme="solid" onClick={() => setEditing("new")}>新增用户</Button>} />
     <section className="data-surface"><div className="table-toolbar"><Input prefix={<IconSearch />} value={keyword} onChange={setKeyword} showClear placeholder="搜索全部用户字段" /></div><Table rowKey="id" columns={columns} dataSource={rows} pagination={{ pageSize: 10 }} /></section>
     {editing && <UserModal user={editing === "new" ? undefined : editing} currentUser={currentUser} isHq={isHq} distributors={state.distributors} onClose={() => setEditing(null)} onCreate={(input) => { try { addUser(input); setEditing(null); } catch { /* Store already reports the validation error. */ } }} onUpdate={(userId, patch) => { if (updateUser(userId, patch)) setEditing(null); }} />}
   </div>;

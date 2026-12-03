@@ -1,12 +1,13 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { Toast } from "@/components/crm/ui";
-import { createMemberOperationsDemoState } from "@/mock/member-demo-data";
 import { createSowindPurchaseIntent, memberWriteContext, updateSowindIntentHasWatch, updateSowindProfileHasWatch } from "@/features/member-operations/member-model";
 import { useCrm } from "./crm-store";
 import { useWorkspaceState } from "./use-workspace-state";
 import type { MemberBrandScope, MemberOperationsState, SowindIntentChoice, SowindProfileHasWatch, SowindPurchaseIntentInput } from "@/types/member-operations";
 
 export const MEMBER_OPERATIONS_STORAGE_KEY = "kivisense-crm-standalone-members-v2";
+export const CLEAN_MEMBER_BASELINE_KEY = "kivisense-crm-clean-members-2026-12-03-v1";
+const emptyMemberState = (): MemberOperationsState => ({ version: 2, brandScope: "ALL", customers: [], brandUsers: [], userProfiles: [], purchaseIntents: [] });
 
 interface MemberOperationsStore {
   state: MemberOperationsState;
@@ -55,10 +56,16 @@ export function validMemberOperationsState(value: unknown): value is MemberOpera
 export function MemberOperationsProvider({ children }: { children: ReactNode }) {
   const { getCurrentActor } = useCrm();
   const { state, stateRef, issue, commit } = useWorkspaceState(MEMBER_OPERATIONS_STORAGE_KEY, {
-    version: 2, label: "Member", initial: createMemberOperationsDemoState,
-    empty: (): MemberOperationsState => ({ version: 2, brandScope: "ALL", customers: [], brandUsers: [], userProfiles: [], purchaseIntents: [] }),
+    version: 2, label: "Member", initial: emptyMemberState,
+    empty: emptyMemberState,
     valid: validMemberOperationsState,
   });
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && navigator.userAgent.includes("jsdom")) return;
+    if (issue || localStorage.getItem(CLEAN_MEMBER_BASELINE_KEY) === "done") return;
+    const saved = commit(emptyMemberState(), true);
+    if (saved.ok) localStorage.setItem(CLEAN_MEMBER_BASELINE_KEY, "done");
+  }, [commit, issue]);
   const apply = (result: { ok: true; state: MemberOperationsState } | { ok: false; error: string }) => {
     if (!result.ok) { Toast.error(result.error); return false; }
     const stored = commit(result.state);
@@ -83,9 +90,9 @@ export function MemberOperationsProvider({ children }: { children: ReactNode }) 
     },
     resetMemberData: () => {
       if (getCurrentActor().role !== "HQ_ADMIN") { Toast.error("仅 HQ 管理员可以重置会员数据。"); return false; }
-      const result = commit(createMemberOperationsDemoState(), true);
+      const result = commit(emptyMemberState(), true);
       if (!result.ok) { Toast.error(result.error); return false; }
-      Toast.success("Member Demo 数据已重置");
+      Toast.success("Member 数据已清空");
       return true;
     },
   }), [state, issue, commit, getCurrentActor]);

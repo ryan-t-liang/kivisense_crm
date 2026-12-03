@@ -32,6 +32,10 @@ import { RecordTabs } from "@/features/communication/RecordTabs";
 import {
   ContactEditSheet,
   OrganizationEditSheet,
+  countryLabel,
+  countryOptions,
+  industryLabel,
+  organizationIndustryOptions,
 } from "@/features/customer/CustomerPages";
 import {
   Card,
@@ -72,6 +76,7 @@ import type {
   DealStage,
   Lead,
   LeadStatus,
+  Organization,
 } from "@/types/crm";
 import { dateTime, initials, matchesSearch, navigate } from "@/utils/format";
 import { getActiveLocale } from "@/i18n/locale";
@@ -104,6 +109,7 @@ const leadInternalName = (description: string) =>
 type LeadCreatePayload = {
   lead: Omit<Lead, "id" | "createdAt" | "lastActivityAt">;
   newContact?: Omit<Contact, "id" | "lastActivityAt">;
+  newOrganization?: Omit<Organization, "id" | "lastActivityAt">;
 };
 const normalizedPhone = (value: string) => value.replace(/\D/gu, "");
 
@@ -122,6 +128,8 @@ function LeadList() {
     updateLead,
     addLead,
     addLeadWithContact,
+    addLeadWithOrganizationAndContact,
+    getLeadCategories,
   } = useCrm();
   const [createOpen, setCreateOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -131,6 +139,7 @@ function LeadList() {
     ownerId: "all",
     distributorId: "all",
     source: "all",
+    category: "all",
     product: "all",
     created: "",
   });
@@ -152,8 +161,9 @@ function LeadList() {
           (filters.status === "all" || lead.status === filters.status) &&
           (filters.ownerId === "all" || lead.ownerId === filters.ownerId) &&
           (filters.source === "all" || lead.source === filters.source) &&
+          (filters.category === "all" || (filters.category === "OTHER" ? Boolean(lead.leadCategoryOtherText) : lead.leadCategoryId === filters.category)) &&
           (filters.product === "all" ||
-            lead.productInterest.includes(filters.product)) &&
+            lead.standardProductIds?.includes(filters.product) || lead.productInterest.includes(filters.product)) &&
           (!filters.created ||
             (lead.createdAt || "").slice(0, 10) >= filters.created)
         );
@@ -219,18 +229,10 @@ function LeadList() {
       },
     },
     {
-      title: "Product Interest",
-      dataIndex: "productInterest",
+      title: "线索分类",
+      dataIndex: "leadCategoryId",
       width: 220,
-      render: (values: string[]) => (
-        <div className="tag-line">
-          {values.map((value) => (
-            <Tag size="small" key={value}>
-              {value}
-            </Tag>
-          ))}
-        </div>
-      ),
+      render: (_: unknown, lead: Lead) => lead.leadCategoryId ? <Tag size="small">{getLeadCategories().find((item) => item.id === lead.leadCategoryId)?.name || "已停用分类"}</Tag> : lead.leadCategoryOtherText ? <Tag size="small">其他 · {lead.leadCategoryOtherText}</Tag> : <span className="text-muted-foreground">历史兼容数据</span>,
     },
     {
       title: "Status",
@@ -397,15 +399,18 @@ function LeadList() {
             ]}
           />
           <Select
+            value={filters.category}
+            onChange={(value) => setFilters((current) => ({ ...current, category: String(value) }))}
+            optionList={[{ value: "all", label: "全部线索分类" }, ...getLeadCategories().map((item) => ({ value: item.id, label: item.name })), { value: "OTHER", label: "其他" }]}
+          />
+          <Select
             value={filters.product}
             onChange={(value) =>
               setFilters((current) => ({ ...current, product: String(value) }))
             }
             optionList={[
-              { value: "all", label: "All Product Interest" },
-              ...Array.from(
-                new Set(state.leads.flatMap((item) => item.productInterest)),
-              ).map((value) => ({ value, label: value })),
+              { value: "all", label: "全部标准产品" },
+              ...state.products.filter((item) => item.status === "ACTIVE").map((item) => ({ value: item.id, label: item.name })),
             ]}
           />
           <Input
@@ -480,9 +485,15 @@ function LeadList() {
       <CreateLeadSheet
         visible={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreate={({ lead, newContact }) => {
+        onCreate={({ lead, newContact, newOrganization }) => {
           try {
-            const created = newContact
+            const created = newOrganization && newContact
+              ? addLeadWithOrganizationAndContact(
+                  { ...lead, organizationId: undefined, contactId: "" },
+                  newOrganization,
+                  { ...newContact, organizationId: undefined },
+                )
+              : newContact
               ? addLeadWithContact(lead, newContact)
               : addLead(lead);
             setCreateOpen(false);
@@ -578,13 +589,16 @@ function CreateLeadSheet({
   onClose: () => void;
   onCreate: (payload: LeadCreatePayload) => void;
 }) {
-  const { state, currentUser, isHq, scoped } = useCrm();
+  const { state, currentUser, isHq, scoped, getLeadCategories } = useCrm();
   const scopedOrganizations = scoped(state.organizations);
   const scopedContacts = scoped(state.contacts);
   const productOptions = state.products
     .filter((product) => product.status === "ACTIVE")
-    .map((product) => ({ value: product.name, label: product.name }));
+    .map((product) => ({ value: product.id, label: `${product.name} · ${product.brand} · ${product.code}` }));
+  const leadCategories = getLeadCategories().filter((item) => item.status === "ACTIVE");
   const [subjectType, setSubjectType] = useState<LeadSubjectType>("PERSONAL");
+  const [createOrganization, setCreateOrganization] = useState(false);
+  const [newOrganization, setNewOrganization] = useState({ name: "", industry: "", country: "", address: "" });
   const [submitted, setSubmitted] = useState(false);
   const [contactQuery, setContactQuery] = useState("");
   const [newContact, setNewContact] = useState({
@@ -603,10 +617,15 @@ function CreateLeadSheet({
     ownerId: currentUser.id,
     distributorId: currentUser.distributorId,
     productInterest: [] as string[],
+    leadCategoryId: "",
+    leadCategoryOtherText: "",
+    standardProductIds: [] as string[],
   });
   useEffect(() => {
     if (!visible) return;
     setSubjectType("PERSONAL");
+    setCreateOrganization(false);
+    setNewOrganization({ name: "", industry: "", country: "", address: "" });
     setSubmitted(false);
     setContactQuery("");
     setNewContact({
@@ -624,7 +643,7 @@ function CreateLeadSheet({
       contactId: "",
       ownerId: currentUser.id,
       distributorId: currentUser.distributorId,
-      productInterest: [],
+      productInterest: [], leadCategoryId: "", leadCategoryOtherText: "", standardProductIds: [],
     });
   }, [currentUser.distributorId, currentUser.id, visible]);
   const isEnglish = getActiveLocale() === "en-US";
@@ -674,8 +693,8 @@ function CreateLeadSheet({
       Boolean(duplicateContact));
   const sourceInvalid =
     submitted && sourceChoice === "OTHER" && !customSource.trim();
-  const organizationInvalid =
-    submitted && subjectType === "BUSINESS" && !form.organizationId;
+  const newOrganizationInvalid = createOrganization && (!newOrganization.name.trim() || !newOrganization.industry || !newOrganization.country);
+  const organizationInvalid = submitted && subjectType === "BUSINESS" && (!createOrganization && !form.organizationId || newOrganizationInvalid);
   const assignedTeam = state.distributors.find(
     (item) => item.id === form.distributorId,
   );
@@ -685,7 +704,7 @@ function CreateLeadSheet({
     const source =
       sourceChoice === "OTHER" ? customSource.trim() : sourceChoice;
     const invalidOrganization =
-      subjectType === "BUSINESS" && !form.organizationId;
+      subjectType === "BUSINESS" && (!createOrganization && !form.organizationId || newOrganizationInvalid);
     const invalidContact =
       !form.contactId &&
       (!canQuickCreate ||
@@ -695,7 +714,9 @@ function CreateLeadSheet({
     if (
       !description ||
       invalidOrganization ||
-      !form.productInterest.length ||
+      !form.leadCategoryId ||
+      (form.leadCategoryId === "OTHER" && !form.leadCategoryOtherText.trim()) ||
+      (leadCategories.find((item) => item.id === form.leadCategoryId)?.code === "STANDARD_SOFTWARE" && !form.standardProductIds.length) ||
       !source ||
       invalidContact
     )
@@ -710,7 +731,7 @@ function CreateLeadSheet({
           subjectType === "BUSINESS" ? form.organizationId : undefined,
         distributorId,
         source,
-        status: "NEW",
+        status: "NEW", productInterest: [], leadCategoryId: form.leadCategoryId === "OTHER" ? null : form.leadCategoryId,
       },
       newContact: form.contactId
         ? undefined
@@ -727,11 +748,23 @@ function CreateLeadSheet({
             ownerId: form.ownerId,
             distributorId,
           },
+      newOrganization: createOrganization
+        ? {
+            ...newOrganization,
+            name: newOrganization.name.trim(),
+            address: newOrganization.address.trim(),
+            ownerId: form.ownerId,
+            distributorId,
+            parentOrganizationId: undefined,
+          }
+        : undefined,
     });
   };
   const chooseSubjectType = (value: string) => {
     const next = value as LeadSubjectType;
     setSubjectType(next);
+    setCreateOrganization(false);
+    setNewOrganization({ name: "", industry: "", country: "", address: "" });
     setSubmitted(false);
     setContactQuery("");
     setNewContact({
@@ -852,7 +885,7 @@ function CreateLeadSheet({
         {subjectType === "BUSINESS" && (
           <Field className="crm-form-field" data-invalid={organizationInvalid}>
             <FieldLabel>Organization</FieldLabel>
-            <Select
+            {!createOrganization && <Select
               aria-label="Organization"
               aria-invalid={organizationInvalid}
               filter
@@ -889,7 +922,21 @@ function CreateLeadSheet({
                 value: item.id,
                 label: item.name,
               }))}
-            />
+            />}
+            <Button type="tertiary" icon={<IconPlus />} onClick={() => {
+              setCreateOrganization((current) => !current);
+              setForm((current) => ({ ...current, organizationId: "", contactId: "" }));
+              setContactQuery("");
+            }}>{createOrganization ? "选择现有组织" : "创建新组织"}</Button>
+            {createOrganization && <Card aria-label="快速创建组织" className="gap-0 shadow-none">
+              <CardHeader><CardTitle className="text-sm">创建新组织</CardTitle><CardDescription>组织、客户联系人和线索将在确认后一起保存。</CardDescription></CardHeader>
+              <CardContent className="grid grid-cols-2 gap-3">
+                <Field className="crm-form-field col-span-2"><FieldLabel htmlFor="quick-organization-name">组织名称</FieldLabel><Input id="quick-organization-name" value={newOrganization.name} onChange={(name) => setNewOrganization((current) => ({ ...current, name }))} /></Field>
+                <Field className="crm-form-field"><FieldLabel>行业</FieldLabel><Select filter aria-label="新组织行业" placeholder="选择行业" value={newOrganization.industry || undefined} onChange={(value) => setNewOrganization((current) => ({ ...current, industry: String(value) }))} optionList={organizationIndustryOptions.map((value) => ({ value, label: industryLabel(value) }))} /></Field>
+                <Field className="crm-form-field"><FieldLabel>国家/地区</FieldLabel><Select filter aria-label="新组织国家" placeholder="选择国家/地区" value={newOrganization.country || undefined} onChange={(value) => setNewOrganization((current) => ({ ...current, country: String(value) }))} optionList={countryOptions.map((value) => ({ value, label: countryLabel(value) }))} /></Field>
+                <Field className="crm-form-field col-span-2"><FieldLabel htmlFor="quick-organization-address">组织地址</FieldLabel><Input id="quick-organization-address" value={newOrganization.address} onChange={(address) => setNewOrganization((current) => ({ ...current, address }))} placeholder="街道、城市、邮政编码" /></Field>
+              </CardContent>
+            </Card>}
             <FieldError>
               {organizationInvalid ? "请选择组织" : undefined}
             </FieldError>
@@ -897,7 +944,7 @@ function CreateLeadSheet({
         )}
         <Field className="crm-form-field">
           <FieldLabel>归属团队</FieldLabel>
-          {subjectType === "PERSONAL" && isHq ? (
+          {(subjectType === "PERSONAL" || createOrganization) && isHq ? (
             <Select
               aria-label="归属团队"
               value={form.distributorId}
@@ -1085,30 +1132,17 @@ function CreateLeadSheet({
             }))}
           />
         </Field>
-        <Field
-          className="crm-form-field"
-          data-invalid={submitted && !form.productInterest.length}
-        >
-          <FieldLabel>产品兴趣</FieldLabel>
+        <Field className="crm-form-field" data-invalid={submitted && !form.leadCategoryId}>
+          <FieldLabel>线索分类</FieldLabel>
           <Select
-            aria-label="产品兴趣"
-            aria-invalid={submitted && !form.productInterest.length}
-            multiple
-            value={form.productInterest}
-            onChange={(value) =>
-              setForm((current) => ({
-                ...current,
-                productInterest: value as string[],
-              }))
-            }
-            optionList={productOptions}
+            aria-label="线索分类" value={form.leadCategoryId}
+            onChange={(value) => setForm((current) => ({ ...current, leadCategoryId: String(value), standardProductIds: [], leadCategoryOtherText: "" }))}
+            optionList={[...leadCategories.map((item) => ({ value: item.id, label: isEnglish ? item.nameEn || item.name : item.name })), { value: "OTHER", label: isEnglish ? "Other" : "其他" }]}
           />
-          <FieldError>
-            {submitted && !form.productInterest.length
-              ? "请至少选择一项产品兴趣"
-              : undefined}
-          </FieldError>
+          <FieldError>{submitted && !form.leadCategoryId ? "请选择线索分类" : undefined}</FieldError>
         </Field>
+        {leadCategories.find((item) => item.id === form.leadCategoryId)?.code === "STANDARD_SOFTWARE" && <Field className="crm-form-field"><FieldLabel>关联标准产品</FieldLabel><Select filter multiple value={form.standardProductIds} onChange={(value) => setForm((current) => ({ ...current, standardProductIds: value as string[] }))} optionList={productOptions} /><FieldError>{submitted && !form.standardProductIds.length ? "请至少选择一个标准产品" : undefined}</FieldError></Field>}
+        {form.leadCategoryId === "OTHER" && <Field className="crm-form-field"><FieldLabel>其他业务类型</FieldLabel><Input value={form.leadCategoryOtherText} onChange={(leadCategoryOtherText) => setForm((current) => ({ ...current, leadCategoryOtherText }))} /><FieldError>{submitted && !form.leadCategoryOtherText.trim() ? "请填写其他业务类型" : undefined}</FieldError></Field>}
         <Field className="crm-form-field" data-invalid={sourceInvalid}>
           <FieldLabel>Source</FieldLabel>
           <Select
@@ -1146,6 +1180,7 @@ function LeadDetail({ id }: { id: string }) {
     updateOrganization,
     canWrite,
     loading,
+    getLeadCategories,
   } = useCrm();
   const lead = state.leads.find((item) => item.id === id);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -1171,6 +1206,8 @@ function LeadDetail({ id }: { id: string }) {
   const distributor = state.distributors.find(
     (item) => item.id === lead.distributorId,
   )!;
+  const leadCategory = getLeadCategories().find((item) => item.id === lead.leadCategoryId);
+  const standardProducts = state.products.filter((product) => lead.standardProductIds?.includes(product.id));
   const interestedProducts = state.products.filter((product) =>
     lead.productInterest.some(
       (interest) => interest === product.id || interest === product.name,
@@ -1316,7 +1353,10 @@ function LeadDetail({ id }: { id: string }) {
                   ["状态", leadStatusLabels[lead.status]],
                   ["创建时间", dateTime(lead.createdAt)],
                   ["最后活动", dateTime(lead.lastActivityAt)],
-                  ["产品兴趣", lead.productInterest.join(" · ")],
+                  ["线索分类", leadCategory?.name || (lead.leadCategoryOtherText ? "其他" : "未补充")],
+                  ["关联标准产品", standardProducts.map((item) => item.name).join(" · ") || "—"],
+                  ...(lead.leadCategoryOtherText ? [["其他业务类型", lead.leadCategoryOtherText] as [string, string]] : []),
+                  ...(!lead.leadCategoryId && !lead.leadCategoryOtherText && lead.productInterest.length ? [["历史产品兴趣", `${lead.productInterest.join(" · ")}（历史兼容数据）`] as [string, string]] : []),
                   [
                     "已转换商机",
                     lead.convertedDealId ? (
@@ -1546,13 +1586,14 @@ function LeadEditSheet({
   onClose: () => void;
   onSave: (patch: Partial<Lead>) => void;
 }) {
-  const { state, isHq } = useCrm();
+  const { state, isHq, getLeadCategories } = useCrm();
   const organizations = state.organizations.filter(
     (item) => item.distributorId === lead.distributorId,
   );
   const productOptions = state.products
     .filter((product) => product.status === "ACTIVE")
-    .map((product) => ({ value: product.name, label: product.name }));
+    .map((product) => ({ value: product.id, label: `${product.name} · ${product.code}` }));
+  const leadCategories = getLeadCategories();
   const [subjectType, setSubjectType] = useState<LeadSubjectType>(
     lead.organizationId ? "BUSINESS" : "PERSONAL",
   );
@@ -1569,7 +1610,7 @@ function LeadEditSheet({
     contactId: lead.contactId,
     ownerId: lead.ownerId,
     status: lead.status,
-    productInterest: lead.productInterest,
+    productInterest: lead.productInterest, leadCategoryId: lead.leadCategoryId || (lead.leadCategoryOtherText ? "OTHER" : ""), leadCategoryOtherText: lead.leadCategoryOtherText || "", standardProductIds: lead.standardProductIds || [],
   });
   const save = () => {
     setSubmitted(true);
@@ -1580,7 +1621,9 @@ function LeadEditSheet({
       !description ||
       (subjectType === "BUSINESS" && !form.organizationId) ||
       !form.contactId ||
-      !form.productInterest.length ||
+      !form.leadCategoryId ||
+      (form.leadCategoryId === "OTHER" && !form.leadCategoryOtherText.trim()) ||
+      (leadCategories.find((item) => item.id === form.leadCategoryId)?.code === "STANDARD_SOFTWARE" && !form.standardProductIds.length) ||
       !source
     )
       return;
@@ -1590,7 +1633,7 @@ function LeadEditSheet({
       description,
       organizationId:
         subjectType === "BUSINESS" ? form.organizationId : undefined,
-      source,
+      source, productInterest: lead.productInterest, leadCategoryId: form.leadCategoryId === "OTHER" ? null : form.leadCategoryId,
     });
   };
   const contacts = state.contacts.filter(
@@ -1754,30 +1797,9 @@ function LeadEditSheet({
             optionList={editableLeadStatusOptions}
           />
         </label>
-        <Field
-          className="crm-form-field wide"
-          data-invalid={submitted && !form.productInterest.length}
-        >
-          <FieldLabel>产品兴趣</FieldLabel>
-          <Select
-            aria-label="线索产品兴趣"
-            aria-invalid={submitted && !form.productInterest.length}
-            multiple
-            value={form.productInterest}
-            onChange={(value) =>
-              setForm((current) => ({
-                ...current,
-                productInterest: value as string[],
-              }))
-            }
-            optionList={productOptions}
-          />
-          <FieldError>
-            {submitted && !form.productInterest.length
-              ? "请至少选择一项产品兴趣"
-              : undefined}
-          </FieldError>
-        </Field>
+        <Field className="crm-form-field wide"><FieldLabel>线索分类</FieldLabel><Select value={form.leadCategoryId} onChange={(value) => setForm((current) => ({ ...current, leadCategoryId: String(value), standardProductIds: [], leadCategoryOtherText: "" }))} optionList={[...leadCategories.filter((item) => item.status === "ACTIVE" || item.id === lead.leadCategoryId).map((item) => ({ value: item.id, label: item.name })), { value: "OTHER", label: "其他" }]} /></Field>
+        {leadCategories.find((item) => item.id === form.leadCategoryId)?.code === "STANDARD_SOFTWARE" && <Field className="crm-form-field wide"><FieldLabel>关联标准产品</FieldLabel><Select filter multiple value={form.standardProductIds} onChange={(value) => setForm((current) => ({ ...current, standardProductIds: value as string[] }))} optionList={productOptions} /></Field>}
+        {form.leadCategoryId === "OTHER" && <Field className="crm-form-field wide"><FieldLabel>其他业务类型</FieldLabel><Input value={form.leadCategoryOtherText} onChange={(leadCategoryOtherText) => setForm((current) => ({ ...current, leadCategoryOtherText }))} /></Field>}
         <Field
           className="crm-form-field wide"
           data-invalid={
@@ -1824,14 +1846,14 @@ function ConvertLeadModal({
   visible: boolean;
   onClose: () => void;
 }) {
-  const { state, convertLead, isHq } = useCrm();
-  const initialProductId =
+  const { state, convertLead, isHq, getLeadCategories } = useCrm();
+  const category = getLeadCategories().find((item) => item.id === lead.leadCategoryId);
+  const isStandardSoftware = category?.code === "STANDARD_SOFTWARE";
+  const initialProductId = lead.standardProductIds?.find((id) => state.products.some((item) => item.id === id && item.status === "ACTIVE")) ||
     state.products.find(
       (item) =>
         item.status === "ACTIVE" && lead.productInterest.includes(item.name),
-    )?.id ||
-    state.products.find((item) => item.status === "ACTIVE")?.id ||
-    "";
+    )?.id || "";
   const [submitted, setSubmitted] = useState(false);
   const [form, setForm] = useState({
     name: lead.name,
@@ -1858,7 +1880,7 @@ function ConvertLeadModal({
     if (
       !form.name.trim() ||
       !form.primaryContactId ||
-      !form.productId ||
+      (isStandardSoftware && !form.productId) ||
       !form.requirementSummary.trim() ||
       !form.expectedClose ||
       !Number.isFinite(Date.parse(form.expectedClose))
@@ -1882,7 +1904,7 @@ function ConvertLeadModal({
   );
   const nameInvalid = submitted && !form.name.trim();
   const contactInvalid = submitted && !form.primaryContactId;
-  const productInvalid = submitted && !form.productId;
+  const productInvalid = submitted && isStandardSoftware && !form.productId;
   const summaryInvalid = submitted && !form.requirementSummary.trim();
   const closeInvalid =
     submitted &&
@@ -1974,7 +1996,7 @@ function ConvertLeadModal({
             ).map((item) => ({ value: item.id, label: item.name }))}
           />
         </Field>
-        <Field data-invalid={productInvalid}>
+        {isStandardSoftware && <Field data-invalid={productInvalid}>
           <FieldLabel>产品</FieldLabel>
           <Select
             aria-label="转换产品"
@@ -1992,7 +2014,7 @@ function ConvertLeadModal({
               .map((item) => ({ value: item.id, label: item.name }))}
           />
           <FieldError>{productInvalid ? "请选择产品" : undefined}</FieldError>
-        </Field>
+        </Field>}
         <Field>
           <FieldLabel>优先级</FieldLabel>
           <Select

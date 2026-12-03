@@ -63,7 +63,7 @@ describe("Sales Store action guards use the real live provider", () => {
       store.setCurrentUser("user-jason"); const afterRoleChange = localStorage.getItem(SALES_STORAGE_KEY); expect(store.reset()).toBe(false); expect(localStorage.getItem(SALES_STORAGE_KEY)).toBe(afterRoleChange);
       store.setCurrentUser("user-ryan"); expect(store.reset()).toBe(true);
     });
-    expect(store.state.leads).toHaveLength(36); expect(localStorage.getItem("kivisense-crm-standalone-members-v2")).toBe("member-original"); expect(localStorage.getItem("kivisense-crm-standalone-marketing-v2")).toBe("marketing-original");
+    expect(store.state.leads).toHaveLength(0); expect(store.state.users.map((user) => user.id).sort()).toEqual(["user-kivisense-admin", "user-kivisense-sales"]); expect(localStorage.getItem("kivisense-crm-standalone-members-v2")).toBe("member-original"); expect(localStorage.getItem("kivisense-crm-standalone-marketing-v2")).toBe("marketing-original");
   });
   it("rejects direct cross-Distributor task owners without changing either state", async () => {
     const state = fixture(); await mount(state); const lead = state.leads[0]; const raw = localStorage.getItem(SALES_STORAGE_KEY);

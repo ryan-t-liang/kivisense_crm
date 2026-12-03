@@ -86,7 +86,8 @@ describe("Member provider action and persistence boundaries", () => {
     await act(async () => { expect(member.createPurchaseIntent(intent).ok).toBe(true); });
     const editedCount = member.state.purchaseIntents.length;
     await act(async () => { expect(member.resetMemberData()).toBe(true); });
-    expect(member.state.purchaseIntents).toHaveLength(editedCount - 1);
+    expect(editedCount).toBeGreaterThan(0);
+    expect(member.state.purchaseIntents).toHaveLength(0);
     expect(localStorage.getItem(SALES_STORAGE_KEY)).toBe(salesRaw);
     expect(localStorage.getItem(MARKETING_KEY)).toBe(marketingRaw);
   });
@@ -122,7 +123,7 @@ describe("Member provider action and persistence boundaries", () => {
     expect(localStorage.getItem(MEMBER_OPERATIONS_STORAGE_KEY)).toBe(raw);
     await act(async () => { expect(member.resetMemberData()).toBe(true); });
     expect(member.recoveryIssue).toBe("");
-    expect(member.state.purchaseIntents.length).toBeGreaterThan(0);
+    expect(member.state.purchaseIntents).toHaveLength(0);
     expect(localStorage.getItem(SALES_STORAGE_KEY)).toBe(salesRaw);
   });
 

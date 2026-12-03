@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Banner,
   Button,
@@ -208,16 +208,15 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [distributorId, setDistributorId] = useState("all");
   const [brand, setBrand] = useState<MemberBrandScope>("ALL");
-  const [productBrand, setProductBrand] = useState("");
-  const [productCategory, setProductCategory] = useState("");
-  const [productId, setProductId] = useState("");
-  const [planId, setPlanId] = useState("");
+  const [productBrand, setProductBrand] = useState("ALL");
+  const [productCategory, setProductCategory] = useState("ALL");
+  const [productId, setProductId] = useState("ALL");
+  const [planId, setPlanId] = useState("ALL");
   const [subscriptionStatus, setSubscriptionStatus] = useState<CustomerSubscriptionStatus | "ALL">("ALL");
   const [renewalStage, setRenewalStage] = useState<RenewalStage | "ALL">("ALL");
   const [now, setNow] = useState(Date.now);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const view =
-    routeView === "members" ? "members" : "sales";
+  const view = routeView === "members" ? "members" : routeView === "analytics" ? "analytics" : "sales";
   const period = useMemo(
     () => resolveRange(preset, now, custom.from, custom.to),
     [preset, now, custom],
@@ -230,10 +229,10 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
             actor: currentUser,
             distributorId: isHq ? distributorId : "all",
             brand,
-            productBrand,
-            productCategory,
-            productId,
-            planId,
+            productBrand: productBrand === "ALL" ? "" : productBrand,
+            productCategory: productCategory === "ALL" ? "" : productCategory,
+            productId: productId === "ALL" ? "" : productId,
+            planId: planId === "ALL" ? "" : planId,
             subscriptionStatus,
             renewalStage,
           })
@@ -259,7 +258,7 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
     renewalStage,
     now,
   ]);
-  const title = view === "members" ? "会员运营概览" : "销售概览";
+  const title = view === "members" ? "会员运营概览" : view === "analytics" ? "数据分析" : "销售概览";
   const salesScope = isHq
     ? state.distributors.find((row) => row.id === distributorId)?.name ||
       "全部授权分销商"
@@ -269,8 +268,8 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
     brand === "ALL" ? "全部授权品牌" : brandScopeLabels[brand];
   const productBrands = [...new Set(state.products.map((item) => item.brand).filter(Boolean))].sort();
   const productCategories = [...new Set(state.products.map((item) => item.category).filter(Boolean))].sort();
-  const filteredProducts = state.products.filter((item) => (!productBrand || item.brand === productBrand) && (!productCategory || item.category === productCategory));
-  const filteredPlans = state.products.filter((item) => !productId || item.id === productId).flatMap((item) => item.plans.map((plan) => ({ value: plan.id, label: `${item.name} / ${plan.name}` })));
+  const filteredProducts = state.products.filter((item) => (productBrand === "ALL" || item.brand === productBrand) && (productCategory === "ALL" || item.category === productCategory));
+  const filteredPlans = state.products.filter((item) => productId === "ALL" || item.id === productId).flatMap((item) => item.plans.map((plan) => ({ value: plan.id, label: `${item.name} / ${plan.name}` })));
   const open = (
     title: string,
     kind: RecordKind,
@@ -811,7 +810,7 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
         <Panel title="产品版本订阅分布" note="按 Product + ProductPlan 分组。"><div className="dashboard-table-scroll"><table><thead><tr><th>产品 / 版本</th><th>订阅</th><th>ACTIVE</th><th>EXPIRED</th></tr></thead><tbody>{s.subscriptionPlans.map((row) => <tr key={row.key}><td>{row.label}</td><td>{count(`${row.label} / 订阅`, "subscription", row.subscriptions, "current")}</td><td>{row.active.length}</td><td>{row.expired.length}</td></tr>)}</tbody></table></div></Panel>
       </div>
       <Panel title="本期订阅激活趋势" note="仅使用真实 activatedAt；不使用 createdAt 或服务开始日期代替激活事件。">{s.activationCohort.available && s.activationCohort.rows.length ? <InteractiveTrendChart data={s.activationTrend.map((bucket, index) => ({ label: bucket.label, index, activations: bucket.subscriptions.length }))} series={[{ key: "activations", label: "激活订阅", color: "#087a4b", available: true }]} onPoint={(index) => { const bucket = s.activationTrend[index]; if (bucket) open(`订阅激活 / ${bucket.label}`, "subscription", bucket.subscriptions, "period", "真实 activatedAt"); }} /> : <Empty title="所选期间没有可靠的订阅激活事件" />}</Panel>
-      <Panel title="未来到期管理" note="仅当前有效且具有真实服务结束日期的订阅；30 / 60 / 90 天为互斥区间，不重复累计。"><div className="overview-metrics three">{s.expiryBands.map((band) => metric(`${band.label}到期`, "subscription", band.rows, "current", `${band.label}互斥区间`))}</div></Panel>
+      <Panel title="未来到期管理" note="仅当前有效且具有真实服务结束日期的订阅；30 / 60 / 90 天为互斥区间，不重复累计。"><div className="overview-metrics three">{s.expiryBands.map((band) => <Fragment key={band.key}>{metric(`${band.label}到期`, "subscription", band.rows, "current", `${band.label}互斥区间`)}</Fragment>)}</div></Panel>
       <div className="dashboard-grid">
         {distribution("续费阶段", s.renewalStages, "subscription", "current", "Subscription Status 与 RenewalStage 分开统计。")}
         <Panel title="Deal 到订阅转化" note="按来源 DealProduct ID 去重；手工创建且无来源 Deal 的订阅不纳入。"><div className="overview-metrics two">{metric("已赢单商机", "deal", s.dealToSubscription.wonDeals, "current", "当前阶段为 WON")}{metric("赢单 DealProduct", "dealProduct", s.dealToSubscription.wonDealProducts, "current", "按 DealProduct ID")}{metric("已生成来源订阅", "subscription", s.dealToSubscription.sourcedSubscriptions, "current", "具有 sourceDealId 与 sourceDealProductId")}{metric("已激活来源订阅", "subscription", s.dealToSubscription.activeSubscriptions, "current", "来源订阅且当前有效")}{metric("尚未生成订阅", "dealProduct", s.dealToSubscription.missingDealProducts, "current", "赢单 DealProduct 中尚无来源订阅")}</div></Panel>
@@ -914,79 +913,25 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
             </div>
           </Panel>
         </div>
-        <details className="dashboard-secondary">
-          <summary>渠道与产品分析</summary>
-          {analysisTable("分销商分析", s.distributors, false, {
-            leads: s.leadCohort.available,
-            deals: s.dealCohort.available,
-          })}
-          {analysisTable("销售产品分析", s.products, true, {
-            leads: s.leadCohort.available,
-            deals: s.dealCohort.available,
-          })}
-          <Panel
-            title="产品 Add-on 分析"
-            note="本期创建的 Deal，截至当前；按产品 + capability id 分组。同名能力不跨产品合并。Lead 兴趣为名称数组，缺少可靠产品归属，暂不分配到 Add-on。"
-          >
-            <div className="dashboard-table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>产品 / Add-on</th>
-                    <th>{metricHeading("本期新增 Deal")}</th>
-                    <th>
-                      {metricHeading(
-                        "其中当前赢单",
-                        "本期创建的 Deal 中，当前阶段为 WON",
-                      )}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.addons.map((row) => (
-                    <tr key={row.key}>
-                      <td>{row.label}</td>
-                      <td>
-                        {count(
-                          `${row.label} / 新增 Deal`,
-                          "deal",
-                          row.deals,
-                          "period",
-                          "按已知创建日期统计，缺失日期排除",
-                          s.dealCohort.available ? undefined : "暂不可统计",
-                        )}
-                      </td>
-                      <td>
-                        {count(
-                          `${row.label} / 当前赢单`,
-                          "deal",
-                          row.won,
-                          "period",
-                          "本期创建，截至当前",
-                          s.dealCohort.available ? undefined : "暂不可统计",
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-        </details>
-        <section className="dashboard-analysis-section" aria-labelledby="sales-performance-heading">
-          <header><span>01</span><div><h2 id="sales-performance-heading">销售分析</h2><p>阶段效率、真实赢输单事件与负责人当前归属</p></div></header>
-          {stageAnalytics(s)}
-        </section>
-        <section className="dashboard-analysis-section" aria-labelledby="product-performance-heading">
-          <header><span>02</span><div><h2 id="product-performance-heading">产品分析</h2><p>基于 DealProduct 的产品、版本、Add-on 与组合结构</p></div></header>
-          {productAnalytics(s)}
-        </section>
-        <section className="dashboard-analysis-section" aria-labelledby="subscription-performance-heading">
-          <header><span>03</span><div><h2 id="subscription-performance-heading">订阅分析</h2><p>客户订阅生命周期、到期、续费与赢单转订阅</p></div></header>
-          {subscriptionAnalytics(s)}
-        </section>
       </>
     );
+  }
+  function analyticsView(s: DashboardSnapshot) {
+    return <>
+      <section className="dashboard-analysis-section" aria-labelledby="sales-performance-heading">
+        <header><span>01</span><div><h2 id="sales-performance-heading">销售分析</h2><p>阶段效率、真实赢输单事件与负责人当前归属</p></div></header>
+        {analysisTable("分销商分析", s.distributors, false, { leads: s.leadCohort.available, deals: s.dealCohort.available })}
+        {stageAnalytics(s)}
+      </section>
+      <section className="dashboard-analysis-section" aria-labelledby="product-performance-heading">
+        <header><span>02</span><div><h2 id="product-performance-heading">产品分析</h2><p>基于 DealProduct 的产品、版本、Add-on 与组合结构</p></div></header>
+        {productAnalytics(s)}
+      </section>
+      <section className="dashboard-analysis-section" aria-labelledby="subscription-performance-heading">
+        <header><span>03</span><div><h2 id="subscription-performance-heading">订阅分析</h2><p>客户订阅生命周期、到期、续费与赢单转订阅</p></div></header>
+        {subscriptionAnalytics(s)}
+      </section>
+    </>;
   }
   function membersView(s: DashboardSnapshot) {
     const invalid = s.intents.filter(
@@ -1248,7 +1193,7 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
                 setCustom({ from: value.from, to: value.to });
               }}
             />
-            {view === "sales" && isHq && (
+            {view !== "members" && isHq && (
               <Select
                 aria-labelledby="dashboard-distributor-label"
                 value={distributorId}
@@ -1262,11 +1207,11 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
                 ]}
               />
             )}
-            {view === "sales" && <>
-              <Select aria-label="产品品牌" value={productBrand} onChange={(value) => { setProductBrand(String(value)); setProductId(""); setPlanId(""); }} optionList={[{ value: "", label: "全部产品品牌" }, ...productBrands.map((value) => ({ value, label: value }))]} />
-              <Select aria-label="产品分类" value={productCategory} onChange={(value) => { setProductCategory(String(value)); setProductId(""); setPlanId(""); }} optionList={[{ value: "", label: "全部产品分类" }, ...productCategories.map((value) => ({ value, label: value }))]} />
-              <Select aria-label="产品" value={productId} onChange={(value) => { setProductId(String(value)); setPlanId(""); }} optionList={[{ value: "", label: "全部产品" }, ...filteredProducts.map((item) => ({ value: item.id, label: item.name }))]} />
-              <Select aria-label="产品版本" value={planId} onChange={(value) => setPlanId(String(value))} optionList={[{ value: "", label: "全部产品版本" }, ...filteredPlans]} />
+            {view === "analytics" && <>
+              <Select aria-label="产品品牌" value={productBrand} onChange={(value) => { setProductBrand(String(value)); setProductId("ALL"); setPlanId("ALL"); }} optionList={[{ value: "ALL", label: "全部产品品牌" }, ...productBrands.map((value) => ({ value, label: value }))]} />
+              <Select aria-label="产品分类" value={productCategory} onChange={(value) => { setProductCategory(String(value)); setProductId("ALL"); setPlanId("ALL"); }} optionList={[{ value: "ALL", label: "全部产品分类" }, ...productCategories.map((value) => ({ value, label: value }))]} />
+              <Select aria-label="产品" value={productId} onChange={(value) => { setProductId(String(value)); setPlanId("ALL"); }} optionList={[{ value: "ALL", label: "全部产品" }, ...filteredProducts.map((item) => ({ value: item.id, label: item.name }))]} />
+              <Select aria-label="产品版本" value={planId} onChange={(value) => setPlanId(String(value))} optionList={[{ value: "ALL", label: "全部产品版本" }, ...filteredPlans]} />
               <Select aria-label="订阅状态" value={subscriptionStatus} onChange={(value) => setSubscriptionStatus(String(value) as CustomerSubscriptionStatus | "ALL")} optionList={[{ value: "ALL", label: "全部订阅状态" }, ...["DRAFT", "ACTIVE", "SUSPENDED", "EXPIRED", "CANCELED"].map((value) => ({ value, label: value }))]} />
               <Select aria-label="续费阶段" value={renewalStage} onChange={(value) => setRenewalStage(String(value) as RenewalStage | "ALL")} optionList={[{ value: "ALL", label: "全部续费阶段" }, { value: "NOT_STARTED", label: "未开始" }, { value: "CONTACTED", label: "已联系" }, { value: "PROPOSAL", label: "已提案" }, { value: "RENEWED", label: "已续费" }, { value: "NOT_RENEWING", label: "不续费" }]} />
             </>}
@@ -1318,11 +1263,7 @@ export function DashboardPage({ view: routeView }: { view?: string }) {
       ) : (
         snapshot && (
           <>
-            {view === "sales" ? (
-              salesView(snapshot)
-            ) : (
-              membersView(snapshot)
-            )}
+            {view === "sales" ? salesView(snapshot) : view === "analytics" ? analyticsView(snapshot) : membersView(snapshot)}
           </>
         )
       )}

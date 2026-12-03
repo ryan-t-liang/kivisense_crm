@@ -49,6 +49,8 @@ import { CustomerSubscriptionsPanel } from "@/features/catalog/CustomerSubscript
 import { getOrganizationAncestors, getOrganizationHierarchy, organizationIdForEntity, type OrganizationCustomer360Selection, type OrganizationHierarchyNode, type OrganizationScopeMode } from "@/stores/crm-model";
 import type { Activity, Attachment, Contact, ContactOrganizationRelationship, ContactOrganizationRelationshipStatus, ContactOrganizationRelationshipType, CrmState, Organization, OrganizationTeamMember, RelatedRecordAccessLevel } from "@/types/crm";
 import { dateTime, initials, matchesSearch, navigate } from "@/utils/format";
+import { Country } from "country-state-city";
+import { getActiveLocale } from "@/i18n/locale";
 
 export function OrganizationsPage({ id }: { id?: string }) {
   return id ? <OrganizationDetail id={id} /> : <OrganizationList />;
@@ -198,6 +200,20 @@ function ContactRelationshipsPanel({ contactId, organizationId }: { contactId?: 
 }
 
 const NO_PARENT = "__no_parent__";
+export const organizationIndustryOptions = [
+  "Apparel", "Automotive", "Beauty", "Banking", "Biotechnology", "Chemicals", "Communications", "Construction", "Consulting", "Consumer Electronics", "Consumer Goods", "Education", "Energy", "Engineering", "Entertainment", "Finance", "Food & Beverage", "Government", "Healthcare", "Hospitality", "Insurance", "Manufacturing", "Media", "Nonprofit", "Pharmaceuticals", "Professional Services", "Real Estate", "Retail", "Software", "Sportswear", "Technology", "Telecommunications", "Transportation", "Other",
+];
+export const countryOptions = Country.getAllCountries().map((country) => country.name);
+const industryZh: Record<string, string> = {
+  Apparel: "服装", Automotive: "汽车", Beauty: "美妆", Banking: "银行", Biotechnology: "生物技术", Chemicals: "化工", Communications: "通信", Construction: "建筑", Consulting: "咨询", "Consumer Electronics": "消费电子", "Consumer Goods": "消费品", Education: "教育", Energy: "能源", Engineering: "工程", Entertainment: "娱乐", Finance: "金融", "Food & Beverage": "食品与饮料", Government: "政府", Healthcare: "医疗健康", Hospitality: "酒店与服务业", Insurance: "保险", Manufacturing: "制造业", Media: "媒体", Nonprofit: "非营利组织", Pharmaceuticals: "制药", "Professional Services": "专业服务", "Real Estate": "房地产", Retail: "零售", Software: "软件", Sportswear: "运动服饰", Technology: "科技", Telecommunications: "电信", Transportation: "交通运输", Other: "其他",
+};
+export const industryLabel = (value: string) => getActiveLocale() === "zh-CN" ? industryZh[value] || value : value;
+export const countryLabel = (value: string) => {
+  if (getActiveLocale() !== "zh-CN") return value;
+  const iso = Country.getAllCountries().find((item) => item.name === value)?.isoCode;
+  return iso ? new Intl.DisplayNames(["zh-CN"], { type: "region" }).of(iso) || value : value;
+};
+const uniqueOptions = (values: Array<string | undefined>) => [...new Set(values.filter((value): value is string => Boolean(value?.trim())))].sort((a, b) => a.localeCompare(b));
 
 function organizationParentOptions(state: ReturnType<typeof useCrm>["state"], isHq: boolean, distributorId: string, record?: Organization) {
   return state.organizations
@@ -235,7 +251,7 @@ function OrganizationTreeNode({ node, state, visibleIds, expanded, setExpanded, 
       <Building2 aria-hidden="true" />
       <div className="organization-tree-content">
         <a href={`#organizations/${organization.id}`}>{organization.name}</a>
-        <span>{organization.industry} · {organization.country} · {owner?.name || "—"}</span>
+        <span>{industryLabel(organization.industry)} · {countryLabel(organization.country)} · {owner?.name || "—"}</span>
         <small>{restrictedParent ? "受限上级组织 / " : ""}{nextPath.map((item) => item.name).join(" / ")}</small>
       </div>
       <Tag>{children.length} 个下级</Tag>
@@ -245,7 +261,9 @@ function OrganizationTreeNode({ node, state, visibleIds, expanded, setExpanded, 
 }
 
 function OrganizationHierarchyView({ organizations, state, keyword, focusId }: { organizations: Organization[]; state: ReturnType<typeof useCrm>["state"]; keyword: string; focusId?: string }) {
-  const tree = useMemo(() => getOrganizationHierarchy(organizations), [organizations]);
+  const fullTree = useMemo(() => getOrganizationHierarchy(organizations), [organizations]);
+  const containsOrganization = (node: OrganizationHierarchyNode, id: string): boolean => node.organization.id === id || node.children.some((child) => containsOrganization(child, id));
+  const tree = useMemo(() => focusId ? fullTree.filter((node) => containsOrganization(node, focusId)) : fullTree, [focusId, fullTree]);
   const visibleIds = useMemo(() => new Set(organizations.map((item) => item.id)), [organizations]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(tree.map((node) => node.organization.id)));
   useEffect(() => {
@@ -298,13 +316,13 @@ function OrganizationList() {
       render: (_: unknown, item: Organization) => (
         <TableEntity
           name={item.name}
-          detail={item.industry}
+          detail={industryLabel(item.industry)}
           route={`organizations/${item.id}`}
         />
       ),
     },
-    { title: "Industry", dataIndex: "industry", width: 150 },
-    { title: "Country", dataIndex: "country", width: 120 },
+    { title: "Industry", dataIndex: "industry", width: 150, render: (value: string) => industryLabel(value) },
+    { title: "Country", dataIndex: "country", width: 120, render: (value: string) => countryLabel(value) },
     {
       title: "Parent Organization",
       width: 180,
@@ -443,14 +461,18 @@ function OrganizationSheet({
   const { state, currentUser, isHq } = useCrm();
   const defaultDistributorId = isHq ? state.distributors.find((item) => item.id !== "dist-hq")?.id || currentUser.distributorId : currentUser.distributorId;
   const defaultOwnerId = state.users.find((user) => user.distributorId === defaultDistributorId && user.role !== "VIEWER")?.id || currentUser.id;
+  const industries = uniqueOptions([...organizationIndustryOptions, ...state.organizations.map((item) => item.industry)]);
+  const countries = uniqueOptions([...countryOptions, ...state.organizations.map((item) => item.country)]);
   const [form, setForm] = useState({
     name: "",
     industry: "",
     country: "",
+    address: "",
     ownerId: defaultOwnerId,
     distributorId: defaultDistributorId,
     parentOrganizationId: undefined as string | undefined,
   });
+  const assignableOwners = state.users.filter((user) => user.distributorId === form.distributorId && user.status !== "INACTIVE" && user.role !== "VIEWER");
   return (
     <SideSheet
       visible={visible}
@@ -463,9 +485,9 @@ function OrganizationSheet({
           <Button
             theme="solid"
             onClick={() =>
-              form.name && form.industry
+              form.name && form.industry && form.country && form.ownerId
                 ? onSave(form)
-                : Toast.warning("请填写名称与行业")
+                : Toast.warning("请完整填写名称、行业、国家和负责人")
             }
           >
             Create
@@ -483,24 +505,9 @@ function OrganizationSheet({
             }
           />
         </label>
-        <label>
-          Industry
-          <Input
-            value={form.industry}
-            onChange={(value) =>
-              setForm((current) => ({ ...current, industry: value }))
-            }
-          />
-        </label>
-        <label>
-          Country
-          <Input
-            value={form.country}
-            onChange={(value) =>
-              setForm((current) => ({ ...current, country: value }))
-            }
-          />
-        </label>
+        <label>Industry<Select filter aria-label="Industry" placeholder="Select industry" value={form.industry || undefined} onChange={(value) => setForm((current) => ({ ...current, industry: String(value) }))} optionList={industries.map((value) => ({ value, label: industryLabel(value) }))} /></label>
+        <label>Country<Select filter aria-label="Country" placeholder="Select country" value={form.country || undefined} onChange={(value) => setForm((current) => ({ ...current, country: String(value) }))} optionList={countries.map((value) => ({ value, label: countryLabel(value) }))} /></label>
+        <label>Organization Address<Input aria-label="Organization Address" value={form.address} onChange={(address) => setForm((current) => ({ ...current, address }))} placeholder="Street, city, postal code" /></label>
         {isHq && (
           <label>
             Distributor
@@ -509,7 +516,7 @@ function OrganizationSheet({
               onChange={(value) => {
                 const distributorId = String(value);
                 const owner = state.users.find(
-                  (user) => user.distributorId === distributorId,
+                  (user) => user.distributorId === distributorId && user.status !== "INACTIVE" && user.role !== "VIEWER",
                 );
                 setForm((current) => ({
                   ...current,
@@ -530,8 +537,7 @@ function OrganizationSheet({
             onChange={(value) =>
               setForm((current) => ({ ...current, ownerId: String(value) }))
             }
-            optionList={state.users
-              .filter((user) => user.distributorId === form.distributorId)
+            optionList={assignableOwners
               .map((item) => ({ value: item.id, label: item.name }))}
           />
         </label>
@@ -678,7 +684,7 @@ function OrganizationDetail({ id }: { id: string }) {
     <DetailWorkspace
       eyebrow="组织 / 客户全景"
       title={<DataValue value={item.name} />}
-      subtitle={`${item.industry} · ${item.country}`}
+      subtitle={`${industryLabel(item.industry)} · ${countryLabel(item.country)}`}
       backRoute="organizations"
       tags={<Tag color="green">活跃客户</Tag>}
       summary={
@@ -771,8 +777,9 @@ function OrganizationDetail({ id }: { id: string }) {
           <SideSection title="组织信息" onEdit={() => setEditOpen(true)} editDisabled={!canEditOrganization(item.id)}>
             <DataList
               rows={[
-                ["行业", item.industry],
-                ["国家/地区", item.country],
+                ["行业", industryLabel(item.industry)],
+                ["国家/地区", countryLabel(item.country)],
+                ["组织地址", item.address || "—"],
                 ["负责人", owner?.name],
                 ["分销商", distributor?.name],
                 ["最后活动", dateTime(item.lastActivityAt)],
@@ -824,8 +831,8 @@ function OrganizationTeamMemberEditSheet({ member, onClose }: { member: Organiza
 }
 
 function OrganizationTeamPanel({ organization }: { organization: Organization }) {
-  const { state, currentUser, getOrganizationTeamMembers, getSalesTeamRoles, getOrganizationEffectiveAccess, deleteOrganizationTeamMember, previewOrganizationOwnerDefaultTeam, applyOrganizationOwnerDefaultTeam } = useCrm();
-  const members = getOrganizationTeamMembers(organization.id); const roles = getSalesTeamRoles(); const owner = state.users.find((item) => item.id === organization.ownerId); const effective = getOrganizationEffectiveAccess(organization.id);
+  const { state, currentUser, getOrganizationTeamMembers, getSalesTeamRoles, deleteOrganizationTeamMember } = useCrm();
+  const members = getOrganizationTeamMembers(organization.id); const roles = getSalesTeamRoles();
   const canManage = currentUser.role === "HQ_ADMIN" || currentUser.distributorId === organization.distributorId && (currentUser.role === "DISTRIBUTOR_MANAGER" || currentUser.id === organization.ownerId);
   const [adding, setAdding] = useState(false); const [editing, setEditing] = useState<OrganizationTeamMember | null>(null);
   const rows: Array<OrganizationTeamMember | { id: string; userId: string; owner: true }> = [{ id: `owner-${organization.id}`, userId: organization.ownerId, owner: true }, ...members];
@@ -838,8 +845,7 @@ function OrganizationTeamPanel({ organization }: { organization: Organization })
     { title: "状态", render: (_: unknown, row: typeof rows[number]) => state.users.find((item) => item.id === row.userId)?.status === "INACTIVE" ? <Tag color="red">已停用</Tag> : <Tag color="green">有效</Tag> },
     ...(canManage ? [{ title: "操作", render: (_: unknown, row: typeof rows[number]) => "owner" in row ? <span className="table-secondary">负责人</span> : <div className="table-row-actions"><Button size="small" onClick={() => setEditing(row)}>编辑</Button><Button size="small" type="danger" onClick={() => Modal.confirm({ title: "移除企业客户团队成员？", content: "只移除当前企业的团队身份，不会删除用户、联系人关系或商机团队。", okText: "移除", onOk: () => { deleteOrganizationTeamMember(row.id); } })}>移除</Button></div> }] : []),
   ];
-  const addDefault = () => { const preview = previewOrganizationOwnerDefaultTeam(organization.id); const names = (ids: string[]) => [...new Set(ids)].map((userId) => state.users.find((user) => user.id === userId)?.name || userId).join("、") || "无"; Modal.confirm({ title: "添加负责人的默认企业客户团队？", content: <div className="form-stack"><p>将使用 {owner?.name || "当前负责人"} 的默认团队，并以当前配置更新已有成员。</p><p><strong>新增：</strong>{names(preview.additions.map((item) => item.userId))}（{preview.additions.length} 条）</p><p><strong>更新：</strong>{names(preview.updates.map((item) => item.userId))}（{preview.updates.length} 条）</p><p><strong>跳过：</strong>{names(preview.skippedUserIds)}</p></div>, okText: "确认应用", onOk: () => { applyOrganizationOwnerDefaultTeam(organization.id); } }); };
-  return <section className="deal-team-panel"><PageHeader title="企业客户团队" description="仅作用于当前企业；不向上级或下级组织继承，也不会创建商机团队成员。" actions={canManage && <div className="button-row"><Button onClick={addDefault}>添加默认团队</Button><Button theme="solid" onClick={() => setAdding(true)}>添加团队成员</Button></div>} /><div className="account-team-effective"><strong>当前登录用户有效权限</strong><span>企业：{accessLabel(effective.organization)}</span><span>联系人：{accessLabel(effective.contacts)}</span><span>商机：{accessLabel(effective.deals)}</span><small>有效权限取 RBAC、负责人身份和直接团队权限中的最高值，且始终受分销商范围约束。</small></div><Table rowKey="id" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1040 }} />{adding && <AddOrganizationTeamMembersSheet organization={organization} onClose={() => setAdding(false)} />}{editing && <OrganizationTeamMemberEditSheet member={editing} onClose={() => setEditing(null)} />}</section>;
+  return <section className="deal-team-panel"><PageHeader title="企业客户团队" description="管理参与当前企业客户协作的内部成员及其访问范围。" actions={canManage && <Button theme="solid" onClick={() => setAdding(true)}>添加团队成员</Button>} /><Table rowKey="id" columns={columns} dataSource={rows} pagination={false} scroll={{ x: 1040 }} />{adding && <AddOrganizationTeamMembersSheet organization={organization} onClose={() => setAdding(false)} />}{editing && <OrganizationTeamMemberEditSheet member={editing} onClose={() => setEditing(null)} />}</section>;
 }
 
 export function OrganizationEditSheet({
@@ -855,9 +861,11 @@ export function OrganizationEditSheet({
 }) {
   const { state, currentUser, isHq } = useCrm();
   const [submitted, setSubmitted] = useState(false);
+  const industries = uniqueOptions([...organizationIndustryOptions, ...state.organizations.map((item) => item.industry), record.industry]);
+  const countries = uniqueOptions([...countryOptions, ...state.organizations.map((item) => item.country), record.country]);
   const currentParent = record.parentOrganizationId ? state.organizations.find((item) => item.id === record.parentOrganizationId) : undefined;
   const restrictedParent = Boolean(currentParent && !isHq && currentParent.distributorId !== currentUser.distributorId);
-  const [form, setForm] = useState({ name: record.name, industry: record.industry, country: record.country, ownerId: record.ownerId, parentOrganizationId: record.parentOrganizationId });
+  const [form, setForm] = useState({ name: record.name, industry: record.industry, country: record.country, address: record.address || "", ownerId: record.ownerId, parentOrganizationId: record.parentOrganizationId });
   const save = () => {
     setSubmitted(true);
     if (!form.name.trim() || !form.industry.trim() || !form.country.trim()) {
@@ -874,15 +882,16 @@ export function OrganizationEditSheet({
         <FieldError>{submitted && !form.name.trim() ? "请输入组织名称" : undefined}</FieldError>
       </Field>
       <Field className="crm-form-field" data-invalid={submitted && !form.industry.trim()}>
-        <FieldLabel htmlFor="organization-edit-industry">行业</FieldLabel>
-        <Input id="organization-edit-industry" aria-invalid={submitted && !form.industry.trim()} value={form.industry} onChange={(industry) => setForm((current) => ({ ...current, industry }))} />
+        <FieldLabel>行业</FieldLabel>
+        <Select filter aria-label="编辑组织行业" aria-invalid={submitted && !form.industry.trim()} value={form.industry} onChange={(value) => setForm((current) => ({ ...current, industry: String(value) }))} optionList={industries.map((value) => ({ value, label: industryLabel(value) }))} />
         <FieldError>{submitted && !form.industry.trim() ? "请输入行业" : undefined}</FieldError>
       </Field>
       <Field className="crm-form-field" data-invalid={submitted && !form.country.trim()}>
-        <FieldLabel htmlFor="organization-edit-country">国家</FieldLabel>
-        <Input id="organization-edit-country" aria-invalid={submitted && !form.country.trim()} value={form.country} onChange={(country) => setForm((current) => ({ ...current, country }))} />
+        <FieldLabel>国家</FieldLabel>
+        <Select filter aria-label="编辑组织国家" aria-invalid={submitted && !form.country.trim()} value={form.country} onChange={(value) => setForm((current) => ({ ...current, country: String(value) }))} optionList={countries.map((value) => ({ value, label: countryLabel(value) }))} />
         <FieldError>{submitted && !form.country.trim() ? "请输入国家" : undefined}</FieldError>
       </Field>
+      <label>组织地址<Input aria-label="编辑组织地址" value={form.address} onChange={(address) => setForm((current) => ({ ...current, address }))} placeholder="街道、城市、邮政编码" /></label>
       <label>负责人<Select aria-label="组织负责人" value={form.ownerId} onChange={(value) => setForm((current) => ({ ...current, ownerId: String(value) }))} optionList={state.users.filter((user) => user.distributorId === record.distributorId && user.role !== "VIEWER").map((user) => ({ value: user.id, label: user.name }))} /></label>
       <label>上级组织<Select filter disabled={restrictedParent} aria-label="上级组织" value={form.parentOrganizationId || NO_PARENT} onChange={(value) => setForm((current) => ({ ...current, parentOrganizationId: String(value) === NO_PARENT ? undefined : String(value) }))} optionList={restrictedParent ? [{ value: form.parentOrganizationId!, label: "受限上级组织" }] : [{ value: NO_PARENT, label: "无上级组织" }, ...organizationParentOptions(state, isHq, record.distributorId, record)]} /></label>
       {restrictedParent && <p className="form-hint">跨分销商组织关系只能由 HQ 管理员调整。</p>}
